@@ -1,5 +1,5 @@
 // 模拟层门面：createWorld 建局，step 推进一步。不依赖 DOM，可在 Node 里无画面运行。
-import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, MAPS, NODE_TYPES, REINFORCEMENTS } from '../data/index.js';
+import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS } from '../data/index.js';
 import { createRng } from './rng.js';
 import { Grid } from './spatial.js';
 import { GENERATORS } from './mapgen.js';
@@ -20,6 +20,24 @@ import { victory } from './systems/victory.js';
 import { strategic, buildFacility } from './ai/strategic.js';
 import { squads } from './ai/squad.js';
 import { ships } from './ai/ship.js';
+
+// 给参战各方定名字和颜色，保证一局之内都不重复：同一势力出现多次时，每家名字后面加编号（I、II…），
+// 颜色第一家用本色，其余依次取还没人用的备用色。名字是 { zh, en } 这样的多语言文字，这里只加后缀、不读内容。
+function identities(ids) {
+  const total = {}, seen = {}, used = new Set();
+  for (const id of ids) total[id] = (total[id] || 0) + 1;
+  return ids.map((id) => {
+    const def = FACTIONS[id];
+    if (!def) throw new Error(`未知势力：${id}`);
+    const k = seen[id] = (seen[id] || 0) + 1;
+    const mark = total[id] > 1 ? ` ${DUPLICATE_MARKS[k - 1] ?? k}` : '';
+    const marked = (text) => (mark ? Object.fromEntries(Object.entries(text).map(([lang, s]) => [lang, s + mark])) : text);
+    const color = [def.color, ...SPARE_COLORS].find((c) => !used.has(c));
+    if (!color) throw new Error(`备用色不够：${ids.length} 方参战`);
+    used.add(color);
+    return { name: marked(def.name), short: marked(def.short), color };
+  });
+}
 
 export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ring' } = {}) {
   if (factions.length < 2) throw new Error('至少需要两个势力');
@@ -47,17 +65,12 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
   // 父体在前：质心、母星 → 节点（可能挂在质心或母星上）→ 小行星
   world.bodies = [...m.pivots, ...m.homes, ...world.nodes, ...m.asteroids];
 
-  const usedColors = new Set();
-  let spare = 0;
+  const who = identities(factions);
   factions.forEach((id, idx) => {
     const def = FACTIONS[id];
-    if (!def) throw new Error(`未知势力：${id}`);
-    let color = def.color;
-    if (usedColors.has(color)) color = SPARE_COLORS[spare++ % SPARE_COLORS.length];
-    usedColors.add(color);
     const h = m.homes[idx];
     const F = {
-      idx, id, def, name: def.name, short: def.short, color, alive: true, diedAt: 0, killedBy: -1,
+      idx, id, def, ...who[idx], alive: true, diedAt: 0, killedBy: -1,
       credits: cfg.economy.startCredits, income: 0, nodes: 0, buildMul: 1,
       home: null, body: h, homeAng: h.ang, rally: h.rally,
       facs: [], facSlots: [], platforms: [], reserve: null,

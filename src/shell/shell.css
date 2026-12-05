@@ -85,3 +85,14 @@
 /* 清单页里的词靠边对齐：去掉为居中准备的首字缩进，右侧的把末尾字距收回去 */
 .sh-sheet .sh-link { text-indent: 0; }
 .sh-sheet .sh-go, .sh-presets, .sh-dice { margin-right: -0.3em; }
+
+/* 中文界面：汉字在 9–11px 加宽字距下发虚，整体放大一档、字距收一点；版式不变 */
+html[lang="zh"] #shell { font-family: "Avenir Next", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; }
+html[lang="zh"] .sh-link { font-size: 13px; letter-spacing: 0.3em; text-indent: 0.3em; }
+html[lang="zh"] .sh-sides, html[lang="zh"] .sh-count, html[lang="zh"] .sh-row > label,
+html[lang="zh"] .sh-presets .sh-link, html[lang="zh"] .sh-dice, html[lang="zh"] .sh-seedbox input::placeholder { font-size: 11.5px; letter-spacing: 0.22em; }
+html[lang="zh"] .sh-sheet h2 { font-size: 15px; letter-spacing: 0.5em; }
+html[lang="zh"] .sh-fac b, html[lang="zh"] .sh-fac span, html[lang="zh"] .sh-keys dt, html[lang="zh"] .sh-keys dd { font-size: 12.5px; }
+html[lang="zh"] .sh-fac b { letter-spacing: 0.2em; }
+html[lang="zh"] .sh-note { font-size: 12.5px; }
+html[lang="zh"] .sh-opts .sh-link { font-size: 12px; letter-spacing: 0.08em; text-indent: 0; }

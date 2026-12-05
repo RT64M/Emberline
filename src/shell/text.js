@@ -1,5 +1,9 @@
-// 封面与菜单的文案。外壳只用英文；势力、地图在这里用它们的 id 大写显示，不读数据表里的中文名。
-export const S = {
+// 封面与菜单的文案，中英各一份、键完全一致（tools/i18n-check.mjs 会核对）。字标 EMBERLINE 两种语言都不译。
+// 势力、地图的名字读数据表；这里只有外壳自己的话。
+import { tr } from '../i18n/lang.js';
+
+const en = {
+  pageTitle: 'Emberline',
   wordmark: 'EMBERLINE',
   nav: { start: 'Begin', setup: 'Arrange', guide: 'Guide' },
   versus: ' — ', sep: ' · ',
@@ -35,6 +39,48 @@ export const S = {
     lumen: 'Beams and shields, few but elite',
     ash: 'Missile salvos from the edge of range',
   },
-  // 对局界面是中文的，添进去的返回按钮跟随它
+  // 添进对局界面的返回按钮
+  inGame: { menu: 'Menu', menuTitle: 'Back to the main menu', back: 'Back to menu' },
+};
+
+const zh = {
+  pageTitle: '烬线 Emberline',
+  wordmark: 'EMBERLINE',
+  nav: { start: '开始', setup: '编排', guide: '指南' },
+  versus: ' — ', sep: ' · ',
+  setup: {
+    title: '编排战局',
+    sides: (n, max) => `${n} / ${max} 方`, needMore: (min) => `至少 ${min} 方`,
+    presets: { duel: '对决', all: '全员', random: '随机' },
+    seed: '种子', seedHint: '随机', dice: '掷骰',
+    speed: '流速', map: '星域',
+    back: '返回', go: '开战',
+  },
+  guide: {
+    title: '观战指南',
+    keys: [
+      ['拖动 · 滚轮', '平移与缩放'],
+      ['点击', '跟随一艘舰'],
+      ['A', '导演镜头'],
+      ['F', '轮看旗舰'],
+      ['空格', '暂停'],
+      ['1 – 5', '流速'],
+      ['0', '看全局'],
+      ['N · R', '新的一局 · 重放'],
+      ['M', '音效'],
+    ],
+    note: '不需要操作。各方舰队自行交战，直到只剩一颗母星。',
+    back: '返回',
+  },
+  loadFailed: '对局载入失败，请刷新页面。',
+  blurb: {
+    helios: '动能炮与厚装甲',
+    veil: '无人机与航母，无尽的蜂群',
+    lumen: '光束与护盾，少而精',
+    ash: '压在射程边缘的导弹齐射',
+  },
   inGame: { menu: '菜单', menuTitle: '返回主菜单', back: '返回菜单' },
 };
+
+export const TEXTS = { zh, en };
+export const S = tr(TEXTS);

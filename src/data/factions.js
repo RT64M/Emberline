@@ -1,4 +1,5 @@
 // 势力注册表。新增势力只需在这里加一条，并在 hulls / facilities / weapons 里补上它用到的条目。
+// name / short / motto 等给人看的文字写成 { zh, en }（见 i18n/lang.js）。
 // roster：[舰体, 基础排产权重]
 // platforms：三级防御平台（data/facilities.js），解锁等级见 balance.platforms.unlock。
 // nodeStructures：占领节点后把通用的节点建筑换成本势力的版本（见 sim/systems/nodes.js）；没写的沿用通用建筑。
@@ -15,7 +16,7 @@
 //   siegeStandoff           风筝舰围攻建筑时停船对准前向挂点
 export const FACTIONS = {
   helios: {
-    name: '赫利俄斯联合', short: '赫利俄斯', color: '#ffb23e', motto: '钢铁战列线',
+    name: { zh: '赫利俄斯联合', en: 'Helios Union' }, short: { zh: '赫利俄斯', en: 'Helios' }, color: '#ffb23e', motto: { zh: '钢铁战列线', en: 'Line of steel' },
     home: 'helios_home', platforms: ['helios_platform1', 'helios_platform2', 'helios_platform3'], nodeStructures: { node_battery: 'helios_battery', node_citadel: 'helios_citadel' }, facility: 'helios_yard', facilities: 2, maxFacilities: 4,
     starter: [['helios_frigate', 2], ['helios_interceptor', 4]],
     roster: [['helios_interceptor', 1.0], ['helios_frigate', 1.6], ['helios_destroyer', 1.5], ['helios_cruiser', 1.5], ['helios_battleship', 1.2], ['helios_flagship', 3.15]],
@@ -40,7 +41,7 @@ export const FACTIONS = {
   },
   veil: {
     // 保留六座开局孵化巢；收紧扩建上限而非把蜂群改成少量精英。
-    name: '维尔蜂群', short: '维尔', color: '#c56bff', motto: '无尽的蜂潮',
+    name: { zh: '维尔蜂群', en: 'Veil Swarm' }, short: { zh: '维尔', en: 'Veil' }, color: '#c56bff', motto: { zh: '无尽的蜂潮', en: 'The endless swarm' },
     home: 'veil_home', platforms: ['veil_platform1', 'veil_platform2', 'veil_platform3'], nodeStructures: { node_battery: 'veil_battery', node_citadel: 'veil_citadel' }, facility: 'veil_hive', facilities: 6, maxFacilities: 8,
     starter: [['veil_drone', 8], ['veil_ravager', 1]],
     roster: [['veil_drone', 2.2], ['veil_stinger', 1.5], ['veil_ravager', 1.5], ['veil_brood', 1.0], ['veil_behemoth', 1.1], ['veil_flagship', 3.15]],
@@ -65,7 +66,7 @@ export const FACTIONS = {
     },
   },
   lumen: {
-    name: '辉晶议会', short: '辉晶', color: '#49d6ff', motto: '光与壁垒',
+    name: { zh: '辉晶议会', en: 'Lumen Conclave' }, short: { zh: '辉晶', en: 'Lumen' }, color: '#49d6ff', motto: { zh: '光与壁垒', en: 'Light and bulwark' },
     home: 'lumen_home', platforms: ['lumen_platform1', 'lumen_platform2', 'lumen_platform3'], nodeStructures: { node_battery: 'lumen_battery', node_citadel: 'lumen_citadel' }, facility: 'lumen_gate', facilities: 1, maxFacilities: 3,
     starter: [['lumen_sentinel', 2], ['lumen_wisp', 2]],
     roster: [['lumen_wisp', 0.9], ['lumen_sentinel', 1.6], ['lumen_templar', 1.6], ['lumen_archon', 1.2], ['lumen_flagship', 3.15]],
@@ -91,7 +92,7 @@ export const FACTIONS = {
     },
   },
   ash: {
-    name: '灰烬流亡者', short: '灰烬', color: '#ff5d47', motto: '射程即真理',
+    name: { zh: '灰烬流亡者', en: 'Ash Exiles' }, short: { zh: '灰烬', en: 'Ash' }, color: '#ff5d47', motto: { zh: '射程即真理', en: 'Range is truth' },
     home: 'ash_home', platforms: ['ash_platform1', 'ash_platform2', 'ash_platform3'], nodeStructures: { node_battery: 'ash_battery', node_citadel: 'ash_citadel' }, facility: 'ash_factory', facilities: 2, maxFacilities: 4,
     starter: [['ash_lancer', 2], ['ash_raider', 3]],
     roster: [['ash_raider', 1.1], ['ash_lancer', 1.8], ['ash_reaver', 1.3], ['ash_corsair', 1.2], ['ash_arsenal', 1.1], ['ash_flagship', 3.15]],
@@ -117,5 +118,8 @@ export const FACTIONS = {
   },
 };
 
-// 同一势力在一局里重复出现时，后来者改用这些备用色。
-export const SPARE_COLORS = ['#7dff9a', '#f4f4f8', '#ff8ad8', '#5a8cff'];
+// 同一势力在一局里重复出现时（见 sim/world.js 的 identities）：
+// 后来者依次改用这些备用色——它们与各势力本色、彼此之间都不重复，数量至少要有「一局最多几方 − 1」个；
+// 名字后面按出场顺序加上这些编号。
+export const SPARE_COLORS = ['#7dff9a', '#f4f4f8', '#5a8cff', '#ff8ad8', '#e2f04a', '#22c7a9'];
+export const DUPLICATE_MARKS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];

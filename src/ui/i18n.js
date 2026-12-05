@@ -1,13 +1,23 @@
-// 界面文案集中在这里；势力、舰种、武器的名字在数据表里。
-export const T = {
+// 对局界面的文案，中英各一份、键完全一致（tools/i18n-check.mjs 会核对）；势力、舰种、武器的名字在数据表里。
+// 传进来的名字都已经是当前语言的字符串。
+import { tr } from '../i18n/lang.js';
+
+const zh = {
   title: '烬线', subtitle: 'EMBERLINE',
   seed: '种子', strength: '战力', ships: '舰船', facilities: '设施', income: '收入', credits: '资金', perSec: '/秒', nodes: '节点',
   stance: { attack: '进攻', defend: '回防', muster: '集结' },
-  eliminated: '已覆灭', exile: (pct, secs) => (pct > 0 ? `流亡 · 复国 ${pct}%` : `流亡 · 剩 ${secs} 秒`),
-  tech: { share: '投入收入', fund: '筹款', lab: '研发', done: '科技已满' }, level: 'Lv.', loot: '战利品',
+  eliminated: '已覆灭', dead: (name) => `${name}（已覆灭）`,
+  exile: (pct, secs) => (pct > 0 ? `流亡 · 复国 ${pct}%` : `流亡 · 剩 ${secs} 秒`),
+  tech: {
+    lab: '研发', done: '科技已满',
+    funding: (tier, pct, share) => `筹款 ${tier} ${pct}% · 投入收入 ${share}%`,
+    researching: (tier, pct) => `研发 ${tier} ${pct}%`,
+  },
+  level: 'Lv.', loot: '战利品',
   pause: '暂停', resume: '继续',
-  cam: { auto: '导演镜头', manual: '自由镜头', follow: '跟随中' },
+  cam: { auto: '导演镜头' },
   camHint: '返回导演镜头 (A)',
+  shot: { fleet: '舰队调动', overview: '全局', finale: '终局', battle: '交战', hero: (name) => `特写 · ${name}` },
   sound: { on: '音效 开', off: '音效 关' },
   newGame: '新的一局 (N)', replay: '重放本局 (R)',
   structure: '设施',
@@ -35,7 +45,7 @@ export const T = {
     exile: (f) => `${f} 母星陷落 — 残部回防复国`,
     restored: (f) => `${f} 复国`,
     reinforce: (f, n) => `${f} 增援抵达 — ${n} 艘`,
-    flagship: (f, name) => `${f} 旗舰「${name}」下线`,
+    flagship: (f) => `${f} 旗舰下线`,
     finaleSoon: (n) => `${n} 秒后终局决战 — 届时全场停产`,
     finale: '终局决战 — 生产线全部停摆，全军出击',
     burn: '全场开始自燃 — 尽快分出胜负',
@@ -49,3 +59,64 @@ export const T = {
   },
   help: '拖动平移 · 滚轮缩放 · 点击舰船跟随 · 空格暂停 · 1–5 调速 · F 看旗舰 · A 导演镜头',
 };
+
+const en = {
+  title: 'EMBERLINE', subtitle: '',
+  seed: 'Seed', strength: 'Power', ships: 'Ships', facilities: 'Yards', income: 'Income', credits: 'Credits', perSec: '/s', nodes: 'Nodes',
+  stance: { attack: 'Attacking', defend: 'Defending', muster: 'Mustering' },
+  eliminated: 'Eliminated', dead: (name) => `${name} (eliminated)`,
+  exile: (pct, secs) => (pct > 0 ? `Exiled · reclaiming ${pct}%` : `Exiled · ${secs}s left`),
+  tech: {
+    lab: 'Research', done: 'Tech complete',
+    funding: (tier, pct, share) => `Funding ${tier} ${pct}% · ${share}% inc.`,
+    researching: (tier, pct) => `Research ${tier} ${pct}%`,
+  },
+  level: 'Lv.', loot: 'Spoils',
+  pause: 'Pause', resume: 'Resume',
+  cam: { auto: 'Director' },
+  camHint: 'Back to director (A)',
+  shot: { fleet: 'Fleet movement', overview: 'Overview', finale: 'Endgame', battle: 'Battle', hero: (name) => `Close-up · ${name}` },
+  sound: { on: 'Sound on', off: 'Sound off' },
+  newGame: 'New match (N)', replay: 'Replay (R)',
+  structure: 'Structure',
+  reinforce: { rule: 'Reinforcements', note: 'Once per side · never to the strongest', ready: 'Aid ready', used: 'Aid arrived' },
+  tier: { small: 'Light', medium: 'Medium', large: 'Heavy', capital: 'Capital', flagship: 'Flagship' },
+  target: { P: 'Incoming missile', none: '—' },
+  kills: 'Kills', hull: 'Hull', shield: 'Shield',
+  feed: {
+    launch: (f, t, n) => `${f} — strike launched${t ? ` → ${t}` : ''} (power ${n})`,
+    node: (f, name) => `${f} — ${name} captured`,
+    lostShip: (f, name) => `${f} — ${name} destroyed`,
+    lostFac: (f, name) => `${f} — ${name} lost`,
+    platform: (f, name, at) => `${f} — ${name} deployed${at ? ` → ${at}` : ''}`,
+    newFac: (f, name) => `${f} — building ${name}`,
+    rolled: (f, name) => `${f} — ${name} launched`,
+    out: (f, by) => `${f} eliminated${by ? ` by ${by}` : ''}`,
+    tech: (f, tier, ships) => `${f} unlocked ${tier}: ${ships.join(', ')}`,
+    exile: (f, by, secs) => `${f} lost its home world to ${by} — ${secs}s for its fleets to retake it`,
+    restored: (f, by, n) => `${f} restored, paying ${by} ${n} credits`,
+    reinforce: (f, why, n) => `${f} reinforced with ${n} ships (${why})`,
+    bounty: (f, from, n) => `${f} seized ${n} credits from ${from}`,
+  },
+  banner: {
+    out: (f) => `${f} eliminated`,
+    exile: (f) => `${f} home world fallen — fleets turn back`,
+    restored: (f) => `${f} restored`,
+    reinforce: (f, n) => `${f} reinforced — ${n} ships`,
+    flagship: (f) => `${f} flagship launched`,
+    finaleSoon: (n) => `Final battle in ${n}s — all production will halt`,
+    finale: 'Final battle — production halted, all fleets attack',
+    burn: 'Everything is burning — finish it',
+    homeless: (f) => `${f} home world fallen — fleets fight to the last`,
+    start: (names) => names.join('  ·  '),
+  },
+  end: {
+    win: (f) => `${f} wins`, duration: 'Duration',
+    cols: ['Faction', 'Built', 'Lost', 'Kills', 'Yards lost', 'Missiles shot down', 'Damage dealt'],
+    chart: 'Fleet power',
+  },
+  help: 'Drag to pan · Scroll to zoom · Click a ship to follow · Space to pause · 1–5 speed · F flagships · A director',
+};
+
+export const TEXTS = { zh, en };
+export const T = tr(TEXTS);

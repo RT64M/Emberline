@@ -1,6 +1,8 @@
 // 对局配置：菜单里选的东西 ⇄ 地址栏参数 ⇄ 上次的选择。
 // 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / data），这里只负责生成，不负责解析。
+// 另有 lang（界面语言，i18n/lang.js 解析）：不算对局参数，单独带它仍然先进封面；改写地址时原样带上。
 import { FACTIONS, MAPS } from '../data/index.js';
+import { FORCED } from '../i18n/lang.js';
 
 export const SIDES = { min: 2, max: 6 };          // 一局的势力数量
 export const SPEEDS = [0.5, 1, 2, 4, 8];          // 与 main.js 的 app.speeds 一致
@@ -64,8 +66,12 @@ export function toQuery(cfg) {
   if (cfg.seed) q.set('seed', cfg.seed);
   if (cfg.speed !== 1) q.set('speed', cfg.speed);
   if (cfg.map !== mapIds()[0]) q.set('map', cfg.map);
+  if (FORCED) q.set('lang', FORCED);
   return q.toString();
 }
+
+// 回到封面用的地址：不带对局参数，只留着地址栏里指定的语言
+export const menuQuery = () => (FORCED ? `?lang=${FORCED}` : '');
 
 // 地址里已经带了对局参数（分享的重放链接、刷新正在看的对局）就直接开战，不过菜单
 export function hasMatchParams(search) {

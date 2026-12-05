@@ -1,7 +1,7 @@
 // 地图布局注册表。gen 对应 sim/mapgen.js 的 GENERATORS 表。
 export const MAPS = {
   ring: {
-    name: '环带星域', gen: 'ring',
+    name: { zh: '环带星域', en: 'Ring Sector' }, gen: 'ring',
     homeRadius: 2500, homeRadiusPerFaction: 420,   // 母星环半径的下限 = 基础 + 每多一方加一点；节点间距要求更大时会自动外扩
     margin: 700,                                   // 最外一圈节点之外的留白
     facilityOrbit: 400,                            // 设施绕母星的轨道半径

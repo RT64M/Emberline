@@ -1,5 +1,8 @@
 // 导演镜头：按「热度」自动把镜头带到最值得看的地方；玩家一动手就让出控制权。
 // mode：auto 导演 / manual 自由 / follow 跟随单舰
+import { T } from './i18n.js';
+import { tr } from '../i18n/lang.js';
+
 const CELL = 600;
 // 导演取景参数：选点权重、取景团半径与下限、缩放范围（每个世界单位多少屏幕像素）、特写节奏
 const SHOT = { minFight: 3, liveWeight: 4, cluster: 520, minSpread: 260, min: 0.42, max: 1.05, cruise: 0.6, hero: 1.2, heroEvery: 7, heroFor: 7 };
@@ -114,8 +117,8 @@ export function createDirector(cam) {
   function lull() {
     let sq = null;
     for (const s of world.squads) if (s.role === 'strike' && !s.dead && s.members.length && (!sq || s.str > sq.str)) sq = s;
-    if (sq) { st.tx = sq.cx; st.ty = sq.cy; st.tz = SHOT.cruise; st.fx = sq.cx; st.fy = sq.cy; st.label = '舰队调动'; }
-    else { st.tx = world.cx; st.ty = world.cy; st.tz = Math.min(cam.vw, cam.vh) / world.size; st.label = '全局'; }
+    if (sq) { st.tx = sq.cx; st.ty = sq.cy; st.tz = SHOT.cruise; st.fx = sq.cx; st.fy = sq.cy; st.label = T.shot.fleet; }
+    else { st.tx = world.cx; st.ty = world.cy; st.tz = Math.min(cam.vw, cam.vh) / world.size; st.label = T.shot.overview; }
     st.hero = null;
   }
 
@@ -127,7 +130,7 @@ export function createDirector(cam) {
     // 终局：定格在最后倒下的母星
     if (world.over) {
       const loser = world.factions.filter((F) => !F.alive).sort((a, b) => b.diedAt - a.diedAt)[0];
-      if (loser) { st.tx = loser.home.x; st.ty = loser.home.y; st.tz = 0.55; st.label = '终局'; }
+      if (loser) { st.tx = loser.home.x; st.ty = loser.home.y; st.tz = 0.55; st.label = T.shot.finale; }
       return;
     }
 
@@ -158,11 +161,11 @@ export function createDirector(cam) {
     // 特写：隔一阵挑一艘正在交战的主力舰拉近看几秒
     if (st.hero && (!st.hero.alive || st.clock > st.heroUntil)) { st.hero = null; st.nextHero = st.clock + SHOT.heroEvery; }
     if (!st.hero && f.hero && st.clock > st.nextHero) { st.hero = f.hero; st.heroUntil = st.clock + SHOT.heroFor; }
-    if (st.hero) { st.tx = st.hero.x; st.ty = st.hero.y; st.tz = SHOT.hero; st.label = `特写 · ${st.hero.def.name}`; return; }
+    if (st.hero) { st.tx = st.hero.x; st.ty = st.hero.y; st.tz = SHOT.hero; st.label = T.shot.hero(tr(st.hero.def.name)); return; }
     st.tx = f.x; st.ty = f.y;
     // 框住交火圈再留一点边；最远也只拉到能看清舰形的距离
     st.tz = Math.min(SHOT.max, Math.max(SHOT.min, Math.min(cam.vw, cam.vh) / (2 * (f.r + 220))));
-    st.label = '交战';
+    st.label = T.shot.battle;
   }
 
   function update(realDt, simDt) {

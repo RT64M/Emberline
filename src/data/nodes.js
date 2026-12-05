@@ -11,13 +11,13 @@
 // 收入、建造加成是全局效果，没有范围。
 export const NODE_TYPES = {
   // 略降普通中继收益，避免外圈连胜滚成永久的出兵差。
-  relay: { name: '中继站', effect: '收入', income: 1.25, weight: 1, glyph: 'diamond' },
-  dock: { name: '前沿船台', effect: '额外船台', structure: 'node_dock', rebuild: 40, weight: 1.1, glyph: 'bracket' },
-  forge: { name: '锻炉', effect: '建造 +20%', buildRate: 0.2, weight: 1.4, glyph: 'hex' },
-  repair: { name: '维修坞', effect: '修复友舰', repair: 0.06, range: 620, weight: 0.9, glyph: 'cross' },
+  relay: { name: { zh: '中继站', en: 'Relay' }, effect: { zh: '收入', en: 'Income' }, income: 1.25, weight: 1, glyph: 'diamond' },
+  dock: { name: { zh: '前沿船台', en: 'Forward Dock' }, effect: { zh: '额外船台', en: 'Extra dock' }, structure: 'node_dock', rebuild: 40, weight: 1.1, glyph: 'bracket' },
+  forge: { name: { zh: '锻炉', en: 'Forge' }, effect: { zh: '建造 +20%', en: 'Build +20%' }, buildRate: 0.2, weight: 1.4, glyph: 'hex' },
+  repair: { name: { zh: '维修坞', en: 'Repair Dock' }, effect: { zh: '修复友舰', en: 'Repairs allies' }, repair: 0.06, range: 620, weight: 0.9, glyph: 'cross' },
   // 防御节点：一座重炮台，外加一个护卫场——炮台还在时，圈内的己方舰船少受 ward 比例的伤害
-  battery: { name: '哨戒炮台', effect: '炮台 · 友舰减伤 25%', structure: 'node_battery', ward: 0.25, range: 800, rebuild: 55, weight: 1.3, glyph: 'tri' },
+  battery: { name: { zh: '哨戒炮台', en: 'Sentry Battery' }, effect: { zh: '炮台 · 友舰减伤 25%', en: 'Battery · allies take 25% less damage' }, structure: 'node_battery', ward: 0.25, range: 800, rebuild: 55, weight: 1.3, glyph: 'tri' },
   // ── 只出现在地图中心的高级节点（见 maps.js 的 orbits.center）──
-  citadel: { name: '星域要塞', effect: '要塞 · 友舰减伤 30%', structure: 'node_citadel', ward: 0.3, range: 950, rebuild: 70, weight: 1.8, glyph: 'tri' },
-  yard: { name: '中央星港', effect: '双船台', structure: 'node_yard', rebuild: 50, weight: 1.6, glyph: 'bracket' },
+  citadel: { name: { zh: '星域要塞', en: 'Sector Citadel' }, effect: { zh: '要塞 · 友舰减伤 30%', en: 'Citadel · allies take 30% less damage' }, structure: 'node_citadel', ward: 0.3, range: 950, rebuild: 70, weight: 1.8, glyph: 'tri' },
+  yard: { name: { zh: '中央星港', en: 'Central Starport' }, effect: { zh: '双船台', en: 'Twin docks' }, structure: 'node_yard', rebuild: 50, weight: 1.6, glyph: 'bracket' },
 };

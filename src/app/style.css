@@ -122,6 +122,13 @@ b { font-weight: 600; }
 .btn.primary { background: var(--c); color: #080b12; border-color: transparent; font-weight: 700; }
 .btn.primary:hover { background: var(--c); color: #080b12; filter: brightness(1.15); }
 
+/* 英文界面：拉丁字母比汉字占地方，字标与横幅收小字距，武器名一栏放宽；版式不变 */
+html[lang="en"] .brand .t { font-size: 12px; letter-spacing: 0.2em; padding-top: 6px; }   /* 与中文字标同宽，不挤占势力卡 */
+html[lang="en"] .banner { letter-spacing: 0.12em; }
+html[lang="en"] .card .row { gap: 4px; }
+html[lang="en"] .card .row em, html[lang="en"] .card .eco em { font-size: 8px; letter-spacing: 0; }
+html[lang="en"] .wep { grid-template-columns: 112px 40px 1fr; }
+
 @media (max-width: 900px), (max-height: 560px) {
   .brand, .meta, .help, .card .mo, .feed { display: none; }
   .top { top: 6px; left: 6px; right: 6px; }

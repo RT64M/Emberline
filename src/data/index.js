@@ -3,7 +3,7 @@ import { BALANCE } from './balance.js';
 import { WEAPONS } from './weapons.js';
 import { HULLS } from './hulls.js';
 import { FACILITIES } from './facilities.js';
-import { FACTIONS, SPARE_COLORS } from './factions.js';
+import { FACTIONS, SPARE_COLORS, DUPLICATE_MARKS } from './factions.js';
 import { MAPS } from './maps.js';
 import { NODE_TYPES } from './nodes.js';
 import { REINFORCEMENTS } from './reinforcements.js';
@@ -44,4 +44,4 @@ export function applyOverrides(patch) {
   }
 }
 
-export { BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, SPARE_COLORS, MAPS, NODE_TYPES, REINFORCEMENTS, UNIT_DEFS };
+export { BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, UNIT_DEFS };

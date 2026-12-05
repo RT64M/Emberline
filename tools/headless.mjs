@@ -6,6 +6,7 @@
 //   加 --trace 每 30 秒打印一行局势
 import { createWorld, step, hashWorld } from '../src/sim/world.js';
 import { FACTIONS, UNIT_DEFS } from '../src/data/index.js';
+import { tr } from '../src/i18n/lang.js';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
@@ -35,15 +36,15 @@ function run(seed, factions, trace) {
     if (w.projectiles.length > peakProj) peakProj = w.projectiles.length;
     if (trace) {
       for (const e of w.events) {
-        if (e.t === 'eliminated') console.log(`  ${fmt(w.time)} ✖ ${w.factions[e.f].short} 出局（击毁者：${e.by >= 0 ? w.factions[e.by].short : '自燃'}）`);
-        if (e.t === 'death' && e.u.prod) console.log(`  ${fmt(w.time)} ▼ ${w.factions[e.u.f].short} 失去${e.u.def.name}`);
+        if (e.t === 'eliminated') console.log(`  ${fmt(w.time)} ✖ ${tr(w.factions[e.f].short)} 出局（击毁者：${e.by >= 0 ? tr(w.factions[e.by].short) : '自燃'}）`);
+        if (e.t === 'death' && e.u.prod) console.log(`  ${fmt(w.time)} ▼ ${tr(w.factions[e.u.f].short)} 失去${tr(e.u.def.name)}`);
         if (e.t === 'finale') console.log(`  ${fmt(w.time)} ☢ 终局决战：全场停产`);
         if (e.t === 'burn') console.log(`  ${fmt(w.time)} ☢ 母星开始自燃`);
       }
       if (w.tick % 900 === 0) {
         console.log(`  ${fmt(w.time)} ` + w.factions.map((F) => F.alive
-          ? `${F.short} 战力${Math.round(F.strength)} 舰${F.ships} 设施${F.facs.length} 节点${F.nodes} 建造×${F.buildMul.toFixed(2)} 收入${F.income.toFixed(1)} 存款${Math.round(F.credits)} 母星${Math.round((F.home.hp / F.home.maxHp) * 100)}% ${F.ai.stance}`
-          : `${F.short} ✖`).join(' | ') + ` | 弹药${w.projectiles.length}`);
+          ? `${tr(F.short)} 战力${Math.round(F.strength)} 舰${F.ships} 设施${F.facs.length} 节点${F.nodes} 建造×${F.buildMul.toFixed(2)} 收入${F.income.toFixed(1)} 存款${Math.round(F.credits)} 母星${Math.round((F.home.hp / F.home.maxHp) * 100)}% ${F.ai.stance}`
+          : `${tr(F.short)} ✖`).join(' | ') + ` | 弹药${w.projectiles.length}`);
       }
     }
   }
@@ -53,12 +54,12 @@ function run(seed, factions, trace) {
 
 function summary(r) {
   const { w } = r;
-  console.log(`种子 ${w.seed}｜${w.factions.map((F) => F.short).join(' vs ')}`);
-  console.log(`胜者：${w.winner >= 0 ? w.factions[w.winner].name : '未分胜负'}｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
+  console.log(`种子 ${w.seed}｜${w.factions.map((F) => tr(F.short)).join(' vs ')}`);
+  console.log(`胜者：${w.winner >= 0 ? tr(w.factions[w.winner].name) : '未分胜负'}｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
   console.log(`峰值：单位 ${r.peakUnits}，弹药 ${r.peakProj}｜${w.tick} 步用时 ${r.ms.toFixed(0)}ms（${(r.ms / w.tick).toFixed(3)} ms/步）`);
   for (const F of w.factions) {
     const s = F.stats;
-    console.log(`  ${F.short.padEnd(4, '　')} 建造${s.built} 损失${s.lost} 击毁${s.kills} 失去设施${s.facLost} 拦截${s.intercepts} 伤害${Math.round(s.dmg)}${F.alive ? '' : `  ✖ ${fmt(F.diedAt)}`}`);
+    console.log(`  ${tr(F.short).padEnd(4, '　')} 建造${s.built} 损失${s.lost} 击毁${s.kills} 失去设施${s.facLost} 拦截${s.intercepts} 伤害${Math.round(s.dmg)}${F.alive ? '' : `  ✖ ${fmt(F.diedAt)}`}`);
   }
   if (flag('hulls')) for (const [id, h] of Object.entries(r.hulls)) {
     const d = UNIT_DEFS[id];
@@ -78,7 +79,7 @@ function batch(factions, runs, quiet) {
     total += r.w.time; first += r.firstHit;
     minT = Math.min(minT, r.w.time); maxT = Math.max(maxT, r.w.time);
   }
-  const line = factions.map((f, i) => `${FACTIONS[f].short} ${wins[i]}`).join(' : ');
+  const line = factions.map((f, i) => `${tr(FACTIONS[f].short)} ${wins[i]}`).join(' : ');
   if (!quiet) console.log(`${runs} 局｜${line}｜未决 ${undecided}｜平均 ${fmt(total / runs)}（${fmt(minT)}–${fmt(maxT)}）｜首战 ${(first / runs).toFixed(1)}s`);
   return { wins, avg: total / runs, line, minT, maxT, first: first / runs };
 }
@@ -96,7 +97,7 @@ if (flag('check')) {
     score[all[i]] += r.wins[0]; score[all[j]] += r.wins[1];
     console.log(`${r.line}｜平均 ${fmt(r.avg)}（${fmt(r.minT)}–${fmt(r.maxT)}）｜首战 ${r.first.toFixed(1)}s`);
   }
-  console.log('总胜场：' + all.map((f) => `${FACTIONS[f].short} ${score[f]}`).join('，'));
+  console.log('总胜场：' + all.map((f) => `${tr(FACTIONS[f].short)} ${score[f]}`).join('，'));
 } else if (opt('runs', null)) {
   batch(factions, Number(opt('runs')), false);
 } else {

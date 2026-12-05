@@ -1,5 +1,6 @@
 // 界面：势力卡、实力对比条、事件播报、流速控制、单舰跟随面板、横幅、结算页。
 import { T } from './i18n.js';
+import { tr } from '../i18n/lang.js';
 import { createMinimap } from './minimap.js';
 
 const el = (tag, cls, html) => {
@@ -10,7 +11,8 @@ const el = (tag, cls, html) => {
 };
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const POP = { min: 0.8, max: 3, maxQueue: 4 };   // 花费跳字：最短 / 最长停留秒数、最多排队几条
-const tag = (F) => `<b style="color:${F.color}">${F.short}</b>`;
+const tag = (F) => `<b style="color:${F.color}">${tr(F.short)}</b>`;
+const nm = (F) => tr(F.name);
 
 export function createHud(root, cam, director, app) {
   root.innerHTML = '';
@@ -65,7 +67,7 @@ export function createHud(root, cam, director, app) {
     cardEls = w.factions.map((F) => {
       const c = el('div', 'card');
       c.style.setProperty('--c', F.color);
-      c.innerHTML = `<div class="hd"><span class="nm">${F.name}<b class="lv"></b></span><span class="mo">${F.def.motto}</span></div>
+      c.innerHTML = `<div class="hd"><span class="nm">${nm(F)}<b class="lv"></b></span><span class="mo">${tr(F.def.motto)}</span></div>
         <div class="bar"><i class="hp"></i></div>
         <div class="row"><span><em>${T.strength}</em><b class="st"></b></span><span><em>${T.ships}</em><b class="sh"></b></span><span><em>${T.facilities}</em><b class="fa"></b></span><span><em>${T.nodes}</em><b class="nd"></b></span></div>
         <div class="eco"><em>${T.credits}</em><b class="cr"></b><span class="in"></span><span class="pops"></span></div>
@@ -79,8 +81,8 @@ export function createHud(root, cam, director, app) {
     balEls = w.factions.map((F) => { const i = el('i'); i.style.background = F.color; balance.append(i); return i; });
     // 增援条件全场通用，直接公开给观众
     meta.innerHTML = `<span>${T.seed}</span><b>${w.seed}</b>
-      <div class="rule" title="${T.reinforce.note}"><span>${T.reinforce.rule}</span><b>${w.reinforce.cond.name}</b><i>${w.reinforce.cond.text}</i><i>${T.reinforce.note}</i></div>`;
-    say(T.banner.start(w.factions.map((F) => F.name)), 3.5);
+      <div class="rule" title="${T.reinforce.note}"><span>${T.reinforce.rule}</span><b>${tr(w.reinforce.cond.name)}</b><i>${tr(w.reinforce.cond.text)}</i><i>${T.reinforce.note}</i></div>`;
+    say(T.banner.start(w.factions.map(nm)), 3.5);
     refresh(0, true);
   }
 
@@ -106,7 +108,7 @@ export function createHud(root, cam, director, app) {
     void c.cr.offsetWidth;   // 强制重排，让动画能连续重放
     c.cr.classList.add('bump');
     // 跳字排队：一次只显示一条，见 tickPops
-    c.queue.push(`−${Math.round(e.amount)} <u>${e.what.tech ? `${T.tech.lab} ${T.tier[e.what.tech]}` : e.what}</u>`);
+    c.queue.push(`−${Math.round(e.amount)} <u>${e.what.tech ? `${T.tech.lab} ${T.tier[e.what.tech]}` : tr(e.what)}</u>`);
     if (c.queue.length > POP.maxQueue) c.queue.shift();
   }
 
@@ -129,43 +131,43 @@ export function createHud(root, cam, director, app) {
         case 'spend': spend(e); break;
         case 'exile':
           push(T.feed.exile(tag(Fs[e.f]), tag(Fs[e.by]), world.cfg.exile.window));
-          say(T.banner.exile(Fs[e.f].name), 5, Fs[e.f].color);
+          say(T.banner.exile(nm(Fs[e.f])), 5, Fs[e.f].color);
           break;
         case 'restored':
           push(T.feed.restored(tag(Fs[e.f]), tag(Fs[e.by]), Math.round(e.amount)));
-          say(T.banner.restored(Fs[e.f].name), 5, Fs[e.f].color);
+          say(T.banner.restored(nm(Fs[e.f])), 5, Fs[e.f].color);
           if (Fs[e.by].alive) cardEls[e.by].queue.push(`<b class="gain">+${Math.round(e.amount)}</b> <u>${T.loot}</u>`);
           cardEls[e.f].queue.push(`−${Math.round(e.amount)} <u>${T.loot}</u>`);
           break;
-        case 'tech': push(T.feed.tech(tag(Fs[e.f]), T.tier[e.id], e.ships)); break;
+        case 'tech': push(T.feed.tech(tag(Fs[e.f]), T.tier[e.id], e.ships.map(tr))); break;
         case 'reinforce':
-          push(T.feed.reinforce(tag(Fs[e.f]), e.cond.text, e.ships));
-          say(T.banner.reinforce(Fs[e.f].name, e.ships), 4, Fs[e.f].color);
+          push(T.feed.reinforce(tag(Fs[e.f]), tr(e.cond.text), e.ships));
+          say(T.banner.reinforce(nm(Fs[e.f]), e.ships), 4, Fs[e.f].color);
           break;
         case 'bounty':
           push(T.feed.bounty(tag(Fs[e.f]), tag(Fs[e.from]), Math.round(e.amount)));
           cardEls[e.f].queue.push(`<b class="gain">+${Math.round(e.amount)}</b> <u>${T.loot}</u>`);
           break;
         case 'launch': push(T.feed.launch(tag(Fs[e.f]), e.tf >= 0 ? tag(Fs[e.tf]) : '', Math.round(e.str))); break;
-        case 'node': push(T.feed.node(tag(Fs[e.f]), e.n.type.name)); break;
-        case 'facility': push(T.feed.newFac(tag(Fs[e.u.f]), e.u.def.name)); break;
-        case 'platform': push(T.feed.platform(tag(Fs[e.u.f]), e.u.def.name, e.node && e.node.type.name)); break;
+        case 'node': push(T.feed.node(tag(Fs[e.f]), tr(e.n.type.name))); break;
+        case 'facility': push(T.feed.newFac(tag(Fs[e.u.f]), tr(e.u.def.name))); break;
+        case 'platform': push(T.feed.platform(tag(Fs[e.u.f]), tr(e.u.def.name), e.node && tr(e.node.type.name))); break;
         case 'built':
-          if (e.u.cls === 'L') push(T.feed.rolled(tag(Fs[e.u.f]), e.u.def.name));
-          if (e.u.def.flagship) say(T.banner.flagship(Fs[e.u.f].name, e.u.def.name), 4.5, Fs[e.u.f].color);
+          if (e.u.cls === 'L') push(T.feed.rolled(tag(Fs[e.u.f]), tr(e.u.def.name)));
+          if (e.u.def.flagship) say(T.banner.flagship(nm(Fs[e.u.f])), 4.5, Fs[e.u.f].color);
           break;
         case 'death':
           if (e.u.isHome || e.by < 0) break;
-          if (e.u.prod) push(T.feed.lostFac(tag(Fs[e.u.f]), e.u.def.name));
-          else if (e.u.cls === 'L') push(T.feed.lostShip(tag(Fs[e.u.f]), e.u.def.name));
+          if (e.u.prod) push(T.feed.lostFac(tag(Fs[e.u.f]), tr(e.u.def.name)));
+          else if (e.u.cls === 'L') push(T.feed.lostShip(tag(Fs[e.u.f]), tr(e.u.def.name)));
           break;
         case 'eliminated':
           push(T.feed.out(tag(Fs[e.f]), e.by >= 0 ? tag(Fs[e.by]) : ''));
-          say(T.banner.out(Fs[e.f].name), 5, Fs[e.f].color);
+          say(T.banner.out(nm(Fs[e.f])), 5, Fs[e.f].color);
           break;
         case 'finaleSoon': say(T.banner.finaleSoon(e.secs), 5, '#ffb04a'); push(T.banner.finaleSoon(e.secs)); break;
         case 'finale': say(T.banner.finale, 7, '#ff6a4a'); push(T.banner.finale); break;
-        case 'homeless': say(T.banner.homeless(Fs[e.f].name), 5, Fs[e.f].color); push(T.banner.homeless(tag(Fs[e.f]))); break;
+        case 'homeless': say(T.banner.homeless(nm(Fs[e.f])), 5, Fs[e.f].color); push(T.banner.homeless(tag(Fs[e.f]))); break;
         case 'burn': say(T.banner.burn, 6, '#ff6a4a'); push(T.banner.burn); break;
       }
     }
@@ -201,8 +203,8 @@ export function createHud(root, cam, director, app) {
       // 研发：筹款阶段显示攒了多少，立项后显示研发进度
       const cur = F.tech.current;
       c.tk.textContent = !F.alive ? '' : !cur ? T.tech.done
-        : cur.started ? `${T.tech.lab} ${T.tier[cur.id]} ${Math.floor((cur.t / cur.time) * 100)}%`
-          : `${T.tech.fund} ${T.tier[cur.id]} ${Math.floor((cur.fund / cur.cost) * 100)}% · ${T.tech.share} ${Math.round(F.ai.techShare * 100)}%`;
+        : cur.started ? T.tech.researching(T.tier[cur.id], Math.floor((cur.t / cur.time) * 100))
+          : T.tech.funding(T.tier[cur.id], Math.floor((cur.fund / cur.cost) * 100), Math.round(F.ai.techShare * 100));
       c.tk.classList.toggle('lab', !!cur && cur.started);
       c.rf.textContent = !F.alive ? '' : F.reinforce.done ? T.reinforce.used : T.reinforce.ready;
       c.rf.classList.toggle('used', F.reinforce.done);
@@ -232,13 +234,13 @@ export function createHud(root, cam, director, app) {
       followKey = u.id;
       follow.classList.remove('hidden');
       follow.style.setProperty('--c', F.color);
-      follow.innerHTML = `<div class="hd"><span class="nm">${u.def.name}</span><span class="fc">${F.short} · ${u.isStructure ? T.structure : T.tier[u.def.tier]}</span></div>
+      follow.innerHTML = `<div class="hd"><span class="nm">${tr(u.def.name)}</span><span class="fc">${tr(F.short)} · ${u.isStructure ? T.structure : T.tier[u.def.tier]}</span></div>
         <div class="bars"><div class="bar"><i class="hp"></i></div>${u.maxShield ? '<div class="bar sh"><i class="shd"></i></div>' : ''}</div>
         <div class="sub"><span class="hpv"></span><span class="kl"></span></div>
         <div class="weps"></div>`;
       const wp = follow.querySelector('.weps');
       wRows = u.mounts.map((m) => {
-        const r = el('div', 'wep', `<span class="wn">${m.w.name}</span><span class="cd"><i></i></span><span class="tg"></span>`);
+        const r = el('div', 'wep', `<span class="wn">${tr(m.w.name)}</span><span class="cd"><i></i></span><span class="tg"></span>`);
         wp.append(r);
         return { r, cd: r.querySelector('.cd i'), tg: r.querySelector('.tg') };
       });
@@ -256,7 +258,7 @@ export function createHud(root, cam, director, app) {
       row.r.classList.toggle('firing', !!live);
       if (!live) row.tg.textContent = T.target.none;
       else if (m.tgtP) { row.tg.textContent = T.target.P; row.tg.style.color = '#e8ecf6'; }
-      else { row.tg.textContent = t.def.name; row.tg.style.color = world.factions[t.f].color; }
+      else { row.tg.textContent = tr(t.def.name); row.tg.style.color = world.factions[t.f].color; }
     });
   }
 
@@ -266,9 +268,9 @@ export function createHud(root, cam, director, app) {
     end.style.setProperty('--c', W.color);
     const rows = world.factions.map((F) => {
       const s = F.stats;
-      return `<tr class="${F === W ? 'win' : ''}"><td style="color:${F.color}">${F.name}${F.alive ? '' : `<small>✖ ${fmt(F.diedAt)}</small>`}</td><td>${s.built}</td><td>${s.lost}</td><td>${s.kills}</td><td>${s.facLost}</td><td>${s.intercepts}</td><td>${Math.round(s.dmg / 1000)}k</td></tr>`;
+      return `<tr class="${F === W ? 'win' : ''}"><td style="color:${F.color}">${nm(F)}${F.alive ? '' : `<small>✖ ${fmt(F.diedAt)}</small>`}</td><td>${s.built}</td><td>${s.lost}</td><td>${s.kills}</td><td>${s.facLost}</td><td>${s.intercepts}</td><td>${Math.round(s.dmg / 1000)}k</td></tr>`;
     }).join('');
-    end.innerHTML = `<div class="panel"><div class="kicker">${W.def.motto}</div><h1>${T.end.win(W.name)}</h1>
+    end.innerHTML = `<div class="panel"><div class="kicker">${tr(W.def.motto)}</div><h1>${T.end.win(nm(W))}</h1>
       <div class="sub">${T.end.duration} ${fmt(world.endTime)}　·　${T.seed} ${world.seed}</div>
       <table><thead><tr>${T.end.cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
       <div class="ct">${T.end.chart}</div><canvas class="chart"></canvas>

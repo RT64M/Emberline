@@ -1,6 +1,8 @@
 // 画面绘制。只读世界状态；远景用图标、近景画舰体与炮塔。
 import { UNIT_DEFS } from '../data/index.js';
 import { hullPath, SHIP_VIS, LIVERY } from './shapes.js';
+import { T } from '../ui/i18n.js';
+import { tr } from '../i18n/lang.js';
 
 const TAU = Math.PI * 2;
 const BG = '#04060c';
@@ -648,8 +650,8 @@ export function createRenderer(canvas) {
         if (nx < -80 || nx > cam.vw + 80 || ny < -20 || ny > cam.vh + 20) continue;
         ctx.fillStyle = nd.owner >= 0 ? palette[nd.owner].color : '#8c98b4';
         ctx.globalAlpha = nd.owner >= 0 ? 0.95 : 0.7;
-        const name = nd.type.name + (nd.value > 1 ? ` ×${nd.value}` : '');
-        ctx.fillText(z > 0.22 ? `${name} · ${nd.type.effect}` : name, nx, ny);
+        const name = tr(nd.type.name) + (nd.value > 1 ? ` ×${nd.value}` : '');
+        ctx.fillText(z > 0.22 ? `${name} · ${tr(nd.type.effect)}` : name, nx, ny);
       }
       ctx.globalAlpha = 1;
     }
@@ -660,7 +662,7 @@ export function createRenderer(canvas) {
       const top = hy - h.radius * z - 14;
       ctx.font = '600 12px system-ui, -apple-system, "PingFang SC", sans-serif';
       ctx.fillStyle = F.alive ? F.color : '#566076';
-      ctx.fillText(F.alive ? F.name : `${F.name}（已覆灭）`, hx, top);
+      ctx.fillText(F.alive ? tr(F.name) : T.dead(tr(F.name)), hx, top);
       if (F.alive) {
         const w = 84, k = h.hp / h.maxHp;
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -674,7 +676,7 @@ export function createRenderer(canvas) {
         ctx.font = '600 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         const left = Math.max(0, Math.ceil(F.exile.until - world.time));
-        ctx.fillText(F.exile.progress > 0 ? `复国 ${Math.floor(F.exile.progress * 100)}%` : `流亡 · 剩 ${left} 秒`, hx, top + 24);
+        ctx.fillText(T.exile(Math.floor(F.exile.progress * 100), left), hx, top + 24);
       }
     }
   }

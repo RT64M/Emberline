@@ -2,11 +2,12 @@
 // main.js 在载入的那一刻读地址栏参数并直接开战，所以这里的做法是「把选择写进地址栏，然后才载入它」——对局入口一行不用改。
 import { createCover } from './cover.js';
 import { createMenu } from './menu.js';
-import { loadConfig, saveConfig, toQuery, hasMatchParams } from './config.js';
+import { loadConfig, saveConfig, toQuery, menuQuery, hasMatchParams } from './config.js';
+import { LANG } from '../i18n/lang.js';
 import { S } from './text.js';
 
 const launch = () => import('../app/main.js');
-const toMenu = () => { window.location.href = window.location.pathname; };   // 去掉参数重新打开，就回到封面
+const toMenu = () => { window.location.href = window.location.pathname + menuQuery(); };   // 去掉对局参数重新打开，就回到封面
 
 // 对局界面是 main.js 那边建的；这里只在它建好之后往控制条和结算页各添一个返回菜单的按钮
 function mountBackLinks() {
@@ -63,6 +64,10 @@ function showShell() {
     },
   });
 }
+
+// 页面语言与标题跟着界面语言走（样式里按 html[lang] 微调字距）
+document.documentElement.lang = LANG;
+document.title = S.pageTitle;
 
 if (hasMatchParams(window.location.search)) launch().then(mountBackLinks);
 else showShell();

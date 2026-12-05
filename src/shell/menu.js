@@ -1,5 +1,6 @@
 // 菜单：主菜单（Begin / Arrange / Guide）与两张安静的清单页。只管界面与配置对象，开战交给调用方。
-import { FACTIONS } from '../data/index.js';
+import { FACTIONS, MAPS } from '../data/index.js';
+import { tr } from '../i18n/lang.js';
 import { S } from './text.js';
 import { SIDES, SPEEDS, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
 
@@ -9,11 +10,14 @@ const el = (tag, cls, html) => {
   if (html !== undefined) e.innerHTML = html;
   return e;
 };
-const label = (id) => id.toUpperCase();
+// 势力与地图在外壳里一律用数据表里的名字，英文转成大写
+const caps = (text) => tr(text).toUpperCase();
+const facLabel = (id) => caps(FACTIONS[id].short);
+const mapLabel = (id) => caps(MAPS[id].name);
 
-// HELIOS — VEIL / HELIOS ×2 · VEIL · LUMEN
+// HELIOS — VEIL / HELIOS ×2 · VEIL · LUMEN（中文界面下是 赫利俄斯 — 维尔）
 function lineupText(cfg) {
-  const parts = factionIds().filter((id) => cfg.counts[id] > 0).map((id) => label(id) + (cfg.counts[id] > 1 ? ` ×${cfg.counts[id]}` : ''));
+  const parts = factionIds().filter((id) => cfg.counts[id] > 0).map((id) => facLabel(id) + (cfg.counts[id] > 1 ? ` ×${cfg.counts[id]}` : ''));
   return parts.join(totalSides(cfg) === 2 && parts.length === 2 ? S.versus : S.sep);
 }
 
@@ -44,7 +48,7 @@ export function createMenu(root, cfg, { onStart }) {
   const facRows = factionIds().map((id) => {
     const row = el('div', 'sh-fac');
     row.style.setProperty('--c', FACTIONS[id].color);
-    row.innerHTML = `<i></i><b>${label(id)}</b><span>${S.blurb[id] || ''}</span>
+    row.innerHTML = `<i></i><b>${facLabel(id)}</b><span>${S.blurb[id] || ''}</span>
       <div class="sh-step"><button aria-label="fewer">−</button><output></output><button aria-label="more">+</button></div>`;
     const [minus, plus] = row.querySelectorAll('button');
     const bump = (d) => { cfg.counts[id] = Math.max(0, cfg.counts[id] + d); sync(); };
@@ -65,7 +69,7 @@ export function createMenu(root, cfg, { onStart }) {
     return { b, on: () => get() === v };
   });
   const speedBtns = opts(q('.sh-speeds'), SPEEDS, (v) => v + '×', () => cfg.speed, (v) => { cfg.speed = v; });
-  const mapBtns = opts(q('.sh-maps'), mapIds(), label, () => cfg.map, (id) => { cfg.map = id; });
+  const mapBtns = opts(q('.sh-maps'), mapIds(), mapLabel, () => cfg.map, (id) => { cfg.map = id; });
   if (mapIds().length < 2) q('.sh-maprow').classList.add('hidden');   // 只有一张图时不占地方
   const seed = q('#sh-seed');
   seed.oninput = () => { seed.value = seed.value.replace(/\D/g, ''); cfg.seed = seed.value; };
