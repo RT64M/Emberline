@@ -68,8 +68,9 @@ const en = {
   exile: (pct, secs) => (pct > 0 ? `Exiled · reclaiming ${pct}%` : `Exiled · ${secs}s left`),
   tech: {
     lab: 'Research', done: 'Tech complete',
-    funding: (tier, pct, share) => `Funding ${tier} ${pct}% · ${share}% inc.`,
-    researching: (tier, pct) => `Research ${tier} ${pct}%`,
+    // 卡片窄时这一行会被截断，所以把档位和进度放在最前面
+    funding: (tier, pct, share) => `${tier} ${pct}% · funding, ${share}% of income`,
+    researching: (tier, pct) => `${tier} ${pct}% · in research`,
   },
   level: 'Lv.', loot: 'Spoils',
   pause: 'Pause', resume: 'Resume',

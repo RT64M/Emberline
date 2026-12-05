@@ -27,6 +27,7 @@ b { font-weight: 600; }
 .card.dead { opacity: 0.38; filter: saturate(0.3); }
 .card .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; overflow: hidden; }
 .card .nm { color: var(--c); font-weight: 700; font-size: 13px; letter-spacing: 0.04em; }
+.card .nm .ns { display: none; }   /* 简称：只在卡片太窄、全名放不下时替换全名（见文件末尾各语言的规则） */
 .card .mo { color: var(--faint); font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
 .bar { height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; margin: 6px 0; }
 .bar i { display: block; height: 100%; background: var(--c); transition: width 0.25s; }
@@ -35,6 +36,7 @@ b { font-weight: 600; }
 .card .row span { display: flex; flex-direction: column; min-width: 0; }
 .card .row em { font-style: normal; font-size: 9px; color: var(--faint); letter-spacing: 0.08em; }
 .card .row b { font-variant-numeric: tabular-nums; font-size: 13px; }
+.card .row b small { font-size: inherit; }
 .card .eco { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); white-space: nowrap; }
 .card .eco em { font-style: normal; font-size: 9px; color: var(--faint); letter-spacing: 0.08em; }
 .card .eco .cr { font-variant-numeric: tabular-nums; font-size: 15px; color: #ffd98a; display: inline-block; transform-origin: left center; }
@@ -125,9 +127,23 @@ b { font-weight: 600; }
 /* 英文界面：拉丁字母比汉字占地方，字标与横幅收小字距，武器名一栏放宽；版式不变 */
 html[lang="en"] .brand .t { font-size: 12px; letter-spacing: 0.2em; padding-top: 6px; }   /* 与中文字标同宽，不挤占势力卡 */
 html[lang="en"] .banner { letter-spacing: 0.12em; }
-html[lang="en"] .card .row { gap: 4px; }
-html[lang="en"] .card .row em, html[lang="en"] .card .eco em { font-size: 8px; letter-spacing: 0; }
 html[lang="en"] .wep { grid-template-columns: 112px 40px 1fr; }
+/* 英文势力卡：四个数值按内容宽度分栏对齐；建造倍率缩成角标，不再把一栏撑成两行 */
+html[lang="en"] .card { container-type: inline-size; }
+html[lang="en"] .card .row { display: grid; grid-template-columns: 1.2fr 0.95fr 1.3fr 0.9fr; gap: 4px; }
+html[lang="en"] .card .row em, html[lang="en"] .card .eco em { font-size: 8.5px; letter-spacing: 0.02em; }
+html[lang="en"] .card .row b { white-space: nowrap; }
+html[lang="en"] .card .row b small { font-size: 9.5px; font-weight: 500; color: var(--dim); }
+/* 卡片窄（一局五六方）时：全名换成简称，格言放不下就不放，数值收小一号 */
+@container (max-width: 190px) {
+  html[lang="en"] .card .nm .nf, html[lang="en"] .card .mo { display: none; }
+  html[lang="en"] .card .nm .ns { display: inline; }
+  html[lang="en"] .card .row b { font-size: 12px; }
+  html[lang="en"] .card .row { grid-template-columns: 1.2fr 0.9fr 1.3fr 1fr; gap: 3px; }
+  html[lang="en"] .card .row em { font-size: 8px; letter-spacing: 0; }
+  html[lang="en"] .card .row b small { font-size: 9px; }
+  html[lang="en"] .card .eco .cr { font-size: 14px; }
+}
 
 @media (max-width: 900px), (max-height: 560px) {
   .brand, .meta, .help, .card .mo, .feed { display: none; }

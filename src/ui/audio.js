@@ -1,6 +1,8 @@
-// 音效：全部用 WebAudio 现场合成，不带素材。默认关闭（浏览器要求先有用户手势）。
+// 音效：全部用 WebAudio 现场合成，不带素材。默认开启。
+// 浏览器要求页面先有过用户手势才允许出声：从封面点进来的已经有了，直接就响；
+// 带参数直达对局的还没有，等第一次点击或按键再开始，在那之前事件一律丢弃。
 export function createAudio(cam) {
-  let ac = null, master = null, noise = null, on = false;
+  let ac = null, master = null, noise = null, on = true;
   const budget = { t: 0, n: 0 };
 
   function init() {
@@ -79,16 +81,30 @@ export function createAudio(cam) {
     lp.connect(v).connect(p).connect(master);
   }
 
+  // 建好并唤醒声音设备；只能在有过用户手势之后调用
+  function wake() {
+    if (!ac) init();
+    if (ac.state === 'suspended') ac.resume();
+  }
+  if (navigator.userActivation && navigator.userActivation.hasBeenActive) wake();
+  else {
+    const gestures = ['pointerdown', 'keydown'];
+    const first = () => {
+      for (const g of gestures) window.removeEventListener(g, first, true);
+      if (on) wake();
+    };
+    for (const g of gestures) window.addEventListener(g, first, true);
+  }
+
   return {
     get on() { return on; },
     toggle() {
-      if (!ac) init();
       on = !on;
-      if (on) ac.resume();
+      if (on) wake();
       return on;
     },
     onEvents(events) {
-      if (!on) return;
+      if (!on || !ac || ac.state !== 'running') return;
       // 每 50 毫秒最多发 6 个声音，免得大战时糊成一片
       const now = ac.currentTime;
       if (now - budget.t > 0.05) { budget.t = now; budget.n = 0; }

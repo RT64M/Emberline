@@ -67,7 +67,7 @@ export function createHud(root, cam, director, app) {
     cardEls = w.factions.map((F) => {
       const c = el('div', 'card');
       c.style.setProperty('--c', F.color);
-      c.innerHTML = `<div class="hd"><span class="nm">${nm(F)}<b class="lv"></b></span><span class="mo">${tr(F.def.motto)}</span></div>
+      c.innerHTML = `<div class="hd"><span class="nm"><span class="nf">${nm(F)}</span><span class="ns">${tr(F.short)}</span><b class="lv"></b></span><span class="mo">${tr(F.def.motto)}</span></div>
         <div class="bar"><i class="hp"></i></div>
         <div class="row"><span><em>${T.strength}</em><b class="st"></b></span><span><em>${T.ships}</em><b class="sh"></b></span><span><em>${T.facilities}</em><b class="fa"></b></span><span><em>${T.nodes}</em><b class="nd"></b></span></div>
         <div class="eco"><em>${T.credits}</em><b class="cr"></b><span class="in"></span><span class="pops"></span></div>
@@ -190,7 +190,7 @@ export function createHud(root, cam, director, app) {
       c.st.textContent = Math.round(F.strength);
       c.sh.textContent = F.ships;
       // 有锻炉加成时把建造倍率跟在设施数后面
-      c.fa.textContent = F.facs.length + (F.buildMul > 1.001 ? ` ×${F.buildMul.toFixed(2)}` : '');
+      c.fa.innerHTML = F.facs.length + (F.buildMul > 1.001 ? ` <small>×${F.buildMul.toFixed(2)}</small>` : '');
       c.nd.textContent = F.nodes;
       c.cr.textContent = Math.floor(F.credits);
       c.in.textContent = F.alive ? `+${F.income.toFixed(1)}${T.perSec}` : '';

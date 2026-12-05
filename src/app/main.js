@@ -33,7 +33,7 @@ const app = {
   world: null,
   speeds: [0.5, 1, 2, 4, 8],
   speed: [0.5, 1, 2, 4, 8].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-  paused: false, soundOn: false,
+  paused: false, soundOn: audio.on,
   factions: parseFactions(),
   map: MAPS[params.get('map')] ? params.get('map') : 'ring',
   seed: params.get('seed') ? parseInt(params.get('seed'), 10) >>> 0 : (Math.random() * 1e9) >>> 0,
