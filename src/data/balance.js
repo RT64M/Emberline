@@ -1,0 +1,171 @@
+// 全局数值。逻辑里不写死数字，统一从这里读；运行时可经 data/index.js 的 applyOverrides 覆盖。
+export const BALANCE = {
+  tickRate: 30,
+
+  economy: {
+    startCredits: 110,
+    homeIncome: 14,        // 每秒
+    nodeIncome: 1.5,        // 每个中继站每秒（乘以站点 value）
+    growthPerMin: 0.09,     // 收入随时间升级，推动战局越打越大
+  },
+
+  production: {
+    timeMul: 1.15,           // 全局工期倍率：让产能（而非资金）成为出兵瓶颈，打掉设施才真的疼
+    lookahead: 12,
+    // 旗舰不该长期被便宜舰插队，但仍需要在造舰和筹款之间取舍。
+    flagshipPatience: 3.1,  // 旗舰愿意多等几倍的攒钱时间
+    // 解锁的新档至少应尽快有一艘下线；保护首单，不替代长期的混编排产。
+    firstTier: { weight: 3.0, patience: 1.65 },
+    emergencyMul: 1.4,      // 家门口有敌人时全线赶工：防守方优势，给逆转留余地          // 排产时只考虑这么多秒内攒得起的舰种
+    frontJoinRadius: 2600,  // 前沿船台下线的舰直接并入这个范围内最近的己方打击编队；范围内没有才回预备队
+  },
+
+  damage: {
+    minHullFrac: 0.25,      // 装甲最多挡掉 75%
+    shieldDelay: 4,         // 受击后多久开始回盾（秒）
+    repairRadius: 520,      // 母星/设施周围的维修范围
+    repairPerSec: 0.03,     // 每秒修复最大船体的比例
+    repairDelay: 3,
+  },
+
+  nodes: {
+    radius: 180,            // 占领范围：舰船进到这个圈里才算数；个别类型可在 nodes.js 用 captureRadius 覆盖
+    captureTime: 12,        // 单舰占领秒数；多舰加速，封顶 4 倍
+    refitTime: 8,           // 有势力版本的节点建筑易手后，新主人隔多久开始改建
+  },
+
+  sensors: {
+    // 大地图上提前发现接近的编队，留出转向与接敌时间。
+    ship: 1650,             // 单舰自主索敌半径
+    separation: 26,
+  },
+
+  ai: {
+    thinkEvery: 30,         // 势力层思考间隔（tick）
+    retargetEvery: 180,     // 编队重选目标间隔（tick）
+    homeRadius: 1500,       // 这个范围内的敌人算「母星受威胁」
+    localRadius: 950,       // 评估目标周围守军的半径
+    forceLaunchAfter: 45,   // 集结超过这么久强制出击，防止憋着不打
+    homeGuardValue: 420,    // 评估时母星自身火力折算的战力
+    squadBreak: 0.3,        // 编队剩余战力低于出征时这个比例则撤回
+    facilityReserve: 1.4,   // 资金超过设施造价这么多倍才扩建
+// 研发投入：AI 每次思考按局势从这几档里选一个比例，这个比例的收入划作研发经费（见 strategic.js 的 chooseTechShare）。
+    // 势力可用 doctrine.techBias 整体放大或缩小（上限 1）。
+    tech: {
+      defend: 0,            // 母星正挨打：一分钱都不投，全部造船
+      behind: 0.1,          // 战力明显落后：少投，先把兵补上
+      even: 0.25,           // 势均力敌
+      ahead: 0.4,           // 战力领先：趁优势攀科技
+      flush: 0.6,           // 钱花不完（船台全满、存款堆着）：大笔投入
+      behindRatio: 0.7, aheadRatio: 1.2,   // 相对最强对手的战力比，低于 / 高于它算落后 / 领先
+      flushCredits: 300,    // 存款超过这个数算「花不完」
+    },
+    invest: { rebuildHold: 0.5, siegeStock: 3, threatMargin: 200, idleStock: 3 },
+    // 防御平台：钱够宽裕才修（存款 ≥ 造价 × reserve），家门口有敌情时放宽到 alertReserve；非受袭时为当前想造的大船留出 wantHold 比例的存款，避免截胡排产
+    // forward：最多几座部署到己方节点的轨道上；前线有敌军（forwardDanger 以上）就不往那儿送
+    fortify: { max: 4, reserve: 1.8, alertReserve: 1.1, wantHold: 0.85, interval: 30, forward: 2, homeFirst: 1, forwardDanger: 150 },
+    smallCapture: 0.9,      // 编队里小型舰占比越高，越偏向去占节点：小艇快、便宜，正面打不动大舰，抢地才是它们的用处
+    flagEscort: { vanKeep: 0.5 },   // 旗舰在外时，新到的快舰优先编入旗舰所在编队护航；前卫队兵力低于上限的这个比例时才补前卫
+    platformTarget: 0.7,    // 敌方防御平台作为进攻目标的权重（相对生产设施）
+    platformIntercept: 1.7, // 还在飞行途中的平台更值得拦：没锚定、落单、打掉就白花了造价
+    openingRaid: 45,        // 先保持开局接敌节奏，再细算轨道、节点边际和编队分工
+    orbit: { lookahead: 32, steer: 7, steerEvery: 12, approachRisk: 0.22, riskDistance: 1600 },
+    objectives: {
+      forgeRepeat: 0.3, dockRepeat: 0.65, repairFront: 0.38, repairDistance: 1400,
+      duplicate: 0.6, stick: 1.38, captureStick: 0.9, switchAfter: 10,
+      escortRadius: 1250, screenDanger: 550,
+      openingFront: { leader: 1.65, reach: 2200 },   // 自家卫星有队伍照看后，优先把其他快队导向有共同争夺价值的内圈。
+      doorstep: { radius: 900, bonus: 2.4 },   // 离自家母星这么近的节点（卫星）优先拿下：路最短、最好守，被别人占着等于后院起火
+    },
+    defense: { releaseAfter: 7, reserveShare: 0.6, finishHp: 0.4, finishDistance: 1900 },
+    // joinDistance：离锚点超过此距离的成员（刚并入、还在路上的增援）不计入重心，自己追上来，不拖住前线
+    formation: { wingRanks: 4, rearSpacing: 58, regroupLag: 420, joinDistance: 1500 },
+    repair: { danger: 150, searchEvery: 30, radiusFrac: 0.6, switchDistance: 160 },
+    // 决战开始后所有幸存者都知道没有后援了：不再回防、不再撤退、不再占点，全军直取对手的母星与舰队
+    // 离得近的舰队比远处已经停产的母星更急；清完舰队后仍会攻打建筑。
+    finale: {
+      homeBias: 0.55, facilityBias: 0.35, fleetBias: 8,
+      contactTime: 26,      // 接敌时间折价的刻度，避免战列线横穿大图才开始交战。
+      prepLead: 90,         // 临战前把收入留给生产最后一批舰船。
+    },
+    endgame: {
+      // 大地图上为成形的多方舰队留下绕行和围攻的时间。
+      siegeFrom: 210, siegeMax: 2.7, coordinate: 1, focusBonus: 1150, closeThreat: 430, crossfireWeight: 0.55,
+      homeTravel: 4600, commitTravel: 0.75, maxCommit: 48, marchRange: 1.05,
+    },
+    kiteSiegeRange: 0.9,   // 有前射武器的风筝舰在这个距离内能停船校准，而不是沿切线绕靶
+    phalanx: { bowCd: 2.5, standoffMin: 0.78, holdFrac: 0.92, creepSpeed: 0.45 },  // 战列炮击风格：前射主炮就绪时对准目标，否则保持在敌方中短程光束外缘炮战
+    escort: { leadTime: 0.4, closeFrac: 0.9, weaveLead: 0.35 },                   // 护航前压风格：带提前量追进防空与近炮射程，避免远距侧滑丢掉近防覆盖
+    aegis: { bowCd: 2.0, closeFrac: 0.72 },                                       // 光束主力风格：前射光矛校准齐射，冷却期前压把副光束也压进射程
+    spear: { bowCd: 1.4, closeFrac: 0.92, weaveLead: 0.28 },                      // 光束突击风格：切入全武器射程内小幅切线机动，保持前射光矛射界
+    salvo: { snapCd: 1.6, kiteMin: 0.82, edgeMargin: 650, siegeRange: 0.96, weaveLead: 0.25 },   // 齐射风筝：始终压在射程边缘防贴脸，仅在安全距内短暂校准发射前射鱼雷，近边自动切向防卡角
+    pounce: { leadTime: 0.55, closeFrac: 0.85, weaveLead: 0.28 },                 // 高速扑杀：提前量直线追击风筝舰，切入近距后窄幅绕射锁死前射光束
+    bombrun: { readyCd: 1.5, firedCd: 4.1, minDist: 120, outMul: 0.95 },          // 俯冲轰炸：切入贴身打完酸蚀弹后短距拉出调头再扑，既规避贴脸集火又不断螫针输出
+    broodmother: { bowCd: 1.8, kiteMin: 0.72, siegeRange: 0.9, edgeMargin: 600 }, // 航母压阵：蜂后主束就绪时正对轰击，巢母退回蜂群后侧持续放出舰载机
+    // 以下只在多方局起作用
+    leaderMargin: 1.25,     // 最强者的战力超过其余任何一家这么多倍，就被当成「领先者」
+    containLeader: 1.85,    // 压制领先者的上限；逐渐增权，避免跨阈值就全体掉头
+    leaderSpan: 0.55,
+    leaderFloor: 200,
+    leaderNodeValue: 230,   // 多方压制也看停产前能转成舰队的领地收入。
+    weakFirst: 0.38,         // 没有领先者时，越弱的对手越优先（0 = 不分强弱）
+    dogpile: 1.3,
+    denyRevival: 2.2,       // 对手流亡时，守住它母星遗址的目标加权           // 目标正被别人攻击时的加权：趁火打劫
+  },
+
+  // 终局决战：到点后全场停产停收，只剩现有舰队打到底；再拖下去母星开始自燃，保证一定出结果
+  finale: {
+    erodeFrom: 300,         // 秒；从这时起母星的装甲与护盾逐渐被恒星风暴剥掉，越拖越容易被攻破
+    startAt: 780,           // 秒；决战开始：收入、生产线、研发全部停摆；母星陷落不再有复国，但舰队打光才算出局
+    warn: 60,               // 提前多少秒预告
+    burnDelay: 210,         // 给大图上的舰队留够交战与追击时间，自燃只作兜底。
+    burnPerSec: 0.004,      // 自燃起始时每秒损失的最大生命比例
+    burnDouble: 40,         // 每过这么多秒自燃速度翻倍
+  },
+
+
+  // 增援舰队：每局抽一条全场通用的条件（data/reinforcements.js），谁满足谁就来一支，每家一次
+  reinforce: {
+    share: 0.45,            // 规模 = 场上存活势力的平均战力 × share × 条件的 power：仗打得越大，增援越大
+    min: 260,               // 规模下限（舰船总造价），免得早期触发只来一两艘
+    jitter: [0.85, 1.2],    // 随机浮动
+    spawnDist: 900, scatter: 260,   // 跃迁点在母星背向中心一侧多远、散布半径
+    maxShips: 40,
+    checkEvery: 30,         // tick
+  },
+
+  // 导弹丢失目标后的再索敌
+  missile: {
+    seekRadius: 300,        // 只找这么近的
+    seekCone: 0.9,          // 只找弹头朝向两侧这么多弧度以内的
+    maxSeeks: 2,            // 最多找几次，找不到就直飞到自毁
+  },
+
+  // 攻占母星（被坍缩吞掉的不算）
+  // 赏金在母星被舰队击毁的那一刻发放，与对方手里有没有钱无关：基础 + 对方科技等级 × perLevel + 对局分钟数 × perMinute。
+  // 对方彻底覆灭时再缴获它剩下的存款（loot 比例）。
+  conquest: { loot: 1, bounty: 380, perLevel: 100, perMinute: 30 },
+
+  // 防御平台：母星出资建造，飞到平台轨道上的空位后锚定，此后只随轨道转动
+  platforms: {
+    unlock: [2, 4, 5],      // 三级平台分别在科技等级几解锁
+    orbit: 950,             // 母星的平台轨道半径（在卫星与集结点之外）
+    nodeOrbit: 260, nodeSlots: 2,   // 节点的平台轨道半径（在占领圈外）与位置数
+    slots: 8,               // 轨道上的位置数
+    spin: 0.02,             // 平台绕母星转动的角速度（弧度/秒）
+    arrive: 30,             // 离空位多近算到位
+  },
+
+  // 流亡与复国：母星被舰队击毁后的翻盘窗口（见 sim/systems/exile.js）
+  exile: {
+    window: 40,             // 秒；这段时间内必须开始重新占领母星
+    radius: 320,            // 占领范围：圈内只有自家舰船时进度才涨
+    captureTime: 16,        // 单舰占满所需秒数；多舰加速，封顶 4 倍
+    decay: 0.5,             // 圈内没有自家舰船时进度回落的速度（相对占领速度）
+    reviveHp: 0.35,         // 复国后母星的船体比例
+    tribute: 0.5,           // 复国时交给击毁者的存款比例
+    maxRevivals: 1,         // 每个势力每局最多复国几次，免得没完没了
+  },
+
+  stats: { sampleEvery: 150 },  // tick
+};

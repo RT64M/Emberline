@@ -1,0 +1,15 @@
+{
+  "name": "emberline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "node tools/headless.mjs",
+    "check": "node tools/headless.mjs --check",
+    "build": "node tools/build.mjs",
+    "serve": "python3 -m http.server 5173"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

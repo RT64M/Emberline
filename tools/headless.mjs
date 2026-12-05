@@ -1,0 +1,104 @@
+// 无画面运行器。
+//   node tools/headless.mjs --seed 7 --factions helios,veil      单局摘要
+//   node tools/headless.mjs --seed 7 --check                     同种子跑两遍比对哈希
+//   node tools/headless.mjs --runs 20 --factions helios,veil     批量胜率与局长
+//   node tools/headless.mjs --matrix --runs 10                   所有势力两两对战
+//   加 --trace 每 30 秒打印一行局势
+import { createWorld, step, hashWorld } from '../src/sim/world.js';
+import { FACTIONS, UNIT_DEFS } from '../src/data/index.js';
+
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
+const flag = (k) => args.includes('--' + k);
+
+const seed = Number(opt('seed', 1));
+const n = opt('n', null);
+const all = Object.keys(FACTIONS);
+const factions = n ? Array.from({ length: Number(n) }, (_, i) => all[i % all.length]) : opt('factions', 'helios,veil').split(',');
+const maxTime = Number(opt('max', 1500));
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function run(seed, factions, trace) {
+  const w = createWorld({ seed, factions });
+  let firstHit = 0, peakUnits = 0, peakProj = 0;
+  const hulls = {};
+  const H = (id) => (hulls[id] ||= { built: 0, lost: 0, killed: 0 });
+  const t0 = performance.now();
+  while (!w.over && w.time < maxTime) {
+    step(w);
+    if (!firstHit) for (const e of w.events) if (e.t === 'hit' || e.t === 'death') { firstHit = w.time; break; }
+    for (const e of w.events) {
+      if (e.t === 'built') H(e.u.defId).built++;
+      else if (e.t === 'death' && e.killer) { H(e.u.defId).lost++; H(e.killer.defId).killed += e.u.value; }
+    }
+    if (w.units.length > peakUnits) peakUnits = w.units.length;
+    if (w.projectiles.length > peakProj) peakProj = w.projectiles.length;
+    if (trace) {
+      for (const e of w.events) {
+        if (e.t === 'eliminated') console.log(`  ${fmt(w.time)} ✖ ${w.factions[e.f].short} 出局（击毁者：${e.by >= 0 ? w.factions[e.by].short : '自燃'}）`);
+        if (e.t === 'death' && e.u.prod) console.log(`  ${fmt(w.time)} ▼ ${w.factions[e.u.f].short} 失去${e.u.def.name}`);
+        if (e.t === 'finale') console.log(`  ${fmt(w.time)} ☢ 终局决战：全场停产`);
+        if (e.t === 'burn') console.log(`  ${fmt(w.time)} ☢ 母星开始自燃`);
+      }
+      if (w.tick % 900 === 0) {
+        console.log(`  ${fmt(w.time)} ` + w.factions.map((F) => F.alive
+          ? `${F.short} 战力${Math.round(F.strength)} 舰${F.ships} 设施${F.facs.length} 节点${F.nodes} 建造×${F.buildMul.toFixed(2)} 收入${F.income.toFixed(1)} 存款${Math.round(F.credits)} 母星${Math.round((F.home.hp / F.home.maxHp) * 100)}% ${F.ai.stance}`
+          : `${F.short} ✖`).join(' | ') + ` | 弹药${w.projectiles.length}`);
+      }
+    }
+  }
+  const ms = performance.now() - t0;
+  return { w, firstHit, peakUnits, peakProj, ms, hulls, hash: hashWorld(w) };
+}
+
+function summary(r) {
+  const { w } = r;
+  console.log(`种子 ${w.seed}｜${w.factions.map((F) => F.short).join(' vs ')}`);
+  console.log(`胜者：${w.winner >= 0 ? w.factions[w.winner].name : '未分胜负'}｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
+  console.log(`峰值：单位 ${r.peakUnits}，弹药 ${r.peakProj}｜${w.tick} 步用时 ${r.ms.toFixed(0)}ms（${(r.ms / w.tick).toFixed(3)} ms/步）`);
+  for (const F of w.factions) {
+    const s = F.stats;
+    console.log(`  ${F.short.padEnd(4, '　')} 建造${s.built} 损失${s.lost} 击毁${s.kills} 失去设施${s.facLost} 拦截${s.intercepts} 伤害${Math.round(s.dmg)}${F.alive ? '' : `  ✖ ${fmt(F.diedAt)}`}`);
+  }
+  if (flag('hulls')) for (const [id, h] of Object.entries(r.hulls)) {
+    const d = UNIT_DEFS[id];
+    console.log(`    ${id.padEnd(20)} 造${String(h.built).padStart(4)} 损${String(h.lost).padStart(4)} 击毁价值${String(h.killed).padStart(6)}  每造价击毁${d.cost && h.built ? (h.killed / (h.built * d.cost)).toFixed(2) : '-'}`);
+  }
+  console.log(`状态哈希 ${r.hash}`);
+}
+
+function batch(factions, runs, quiet) {
+  const wins = factions.map(() => 0);
+  let total = 0, first = 0, undecided = 0, minT = Infinity, maxT = 0;
+  for (let i = 0; i < runs; i++) {
+    // 轮换出生位，抵消地图朝向带来的偏差
+    const rot = factions.map((_, k) => factions[(k + i) % factions.length]);
+    const r = run(seed + i, rot, false);
+    if (r.w.winner >= 0) wins[(r.w.winner + i) % factions.length]++; else undecided++;
+    total += r.w.time; first += r.firstHit;
+    minT = Math.min(minT, r.w.time); maxT = Math.max(maxT, r.w.time);
+  }
+  const line = factions.map((f, i) => `${FACTIONS[f].short} ${wins[i]}`).join(' : ');
+  if (!quiet) console.log(`${runs} 局｜${line}｜未决 ${undecided}｜平均 ${fmt(total / runs)}（${fmt(minT)}–${fmt(maxT)}）｜首战 ${(first / runs).toFixed(1)}s`);
+  return { wins, avg: total / runs, line, minT, maxT, first: first / runs };
+}
+
+if (flag('check')) {
+  const a = run(seed, factions, false), b = run(seed, factions, false);
+  summary(a);
+  console.log(a.hash === b.hash ? `✔ 可复现：两次运行哈希一致（${a.hash}）` : `✘ 不一致：${a.hash} ≠ ${b.hash}`);
+  process.exit(a.hash === b.hash ? 0 : 1);
+} else if (flag('matrix')) {
+  const runs = Number(opt('runs', 10));
+  const score = Object.fromEntries(all.map((f) => [f, 0]));
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const r = batch([all[i], all[j]], runs, true);
+    score[all[i]] += r.wins[0]; score[all[j]] += r.wins[1];
+    console.log(`${r.line}｜平均 ${fmt(r.avg)}（${fmt(r.minT)}–${fmt(r.maxT)}）｜首战 ${r.first.toFixed(1)}s`);
+  }
+  console.log('总胜场：' + all.map((f) => `${FACTIONS[f].short} ${score[f]}`).join('，'));
+} else if (opt('runs', null)) {
+  batch(factions, Number(opt('runs')), false);
+} else {
+  summary(run(seed, factions, flag('trace')));
+}

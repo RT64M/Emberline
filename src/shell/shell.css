@@ -1,0 +1,87 @@
+/* 封面与菜单。只有一道线、一个字标、几个词：没有面板、没有填色按钮，靠字距和留白排版。类名一律 sh- 开头。 */
+#shell {
+  --ink: #e9e4dc; --ink-dim: rgba(233, 228, 220, 0.5); --ink-faint: rgba(233, 228, 220, 0.34); --hair: rgba(233, 228, 220, 0.1);
+  --ember: #ff8a4c;
+  --line-y: 64vh;   /* 烬线最高点，与 cover.js 的 LOOK.top 对应 */
+  position: fixed; inset: 0; z-index: 10; background: #030408; color: var(--ink);
+  font: 400 12px/1.5 "Avenir Next", "Helvetica Neue", "Segoe UI", system-ui, sans-serif; transition: opacity 0.75s ease-in;
+}
+#shell > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#shell.sh-gone { opacity: 0; pointer-events: none; }
+.sh-ui { position: absolute; inset: 0; user-select: none; transition: opacity 0.4s; }
+.sh-leaving .sh-ui { opacity: 0; pointer-events: none; }
+/* 打开清单页时把封面压暗 */
+.sh-ui::before { content: ""; position: absolute; inset: 0; background: #030408; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.sh-ui:not([data-screen="home"])::before { opacity: 1; }
+
+/* 所有可点的东西都是一个词 */
+.sh-link { font: inherit; font-size: 11px; letter-spacing: 0.34em; text-indent: 0.34em; text-transform: uppercase; color: var(--ink-dim); background: none; border: 0; padding: 8px 2px; cursor: pointer; outline: none; position: relative; transition: color 0.25s; }
+.sh-link::after { content: ""; position: absolute; left: 50%; right: 50%; bottom: 2px; height: 1px; background: var(--ember); transition: left 0.25s, right 0.25s; }
+.sh-link:hover, .sh-link:focus-visible, .sh-link.on { color: var(--ink); }
+.sh-link:hover::after, .sh-link:focus-visible::after, .sh-link.on::after { left: 2px; right: 2px; }
+.sh-link:disabled { color: var(--ink-faint); cursor: default; }
+.sh-link:disabled::after { left: 50%; right: 50%; }
+
+/* ── 主菜单：字标悬在线的上方，三个词落在线的下方 ── */
+.sh-home { position: absolute; inset: 0; transition: opacity 0.4s; animation: sh-in 1.6s ease-out both; }
+@keyframes sh-in { from { opacity: 0; } }
+.sh-ui:not([data-screen="home"]) .sh-home { opacity: 0; pointer-events: none; }
+.sh-mark { position: absolute; left: 0; right: 0; top: calc(var(--line-y) - 22vh); margin: 0; text-align: center; font-size: clamp(15px, 1.7vw, 24px); font-weight: 300; letter-spacing: 1.1em; text-indent: 1.1em; white-space: nowrap; }
+.sh-nav { position: absolute; left: 0; right: 0; top: calc(var(--line-y) + 11vh); display: flex; justify-content: center; gap: clamp(28px, 5vw, 76px); }
+.sh-nav .sh-link:first-child { color: var(--ink); }
+.sh-sides { position: absolute; left: 0; right: 0; bottom: 5vh; text-align: center; font-size: 9.5px; letter-spacing: 0.3em; text-indent: 0.3em; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+/* ── 清单页 ── */
+.sh-sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 56px)); max-height: calc(100vh - 32px); overflow-y: auto; animation: sh-in 0.4s ease-out both; }
+.sh-sheet header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 30px; }
+.sh-sheet h2 { margin: 0; font-size: 13px; font-weight: 300; letter-spacing: 0.7em; text-transform: uppercase; }
+.sh-presets { display: flex; gap: 16px; }
+.sh-presets .sh-link, .sh-dice { font-size: 9.5px; letter-spacing: 0.26em; text-indent: 0.26em; padding: 4px 2px; }
+.sh-sheet footer { display: flex; justify-content: space-between; margin-top: 40px; }
+.sh-sheet footer .sh-go { color: var(--ink); }
+.sh-sheet footer .sh-go:disabled { color: var(--ink-faint); }
+
+.sh-fac { display: grid; grid-template-columns: 5px 84px 1fr auto; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--hair); transition: opacity 0.25s; }
+.sh-fac:last-child { border-bottom: 1px solid var(--hair); }
+.sh-fac i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
+.sh-fac b { font-weight: 500; font-size: 11px; letter-spacing: 0.3em; }
+.sh-fac span { font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-fac:not(.on) i { background: none; box-shadow: inset 0 0 0 1px var(--ink-faint); }
+.sh-fac:not(.on) b, .sh-fac:not(.on) span, .sh-fac:not(.on) output { color: var(--ink-faint); }
+.sh-step { display: flex; align-items: center; }
+.sh-step button { font: inherit; font-size: 15px; line-height: 1; width: 26px; height: 26px; color: var(--ink-dim); background: none; border: 0; cursor: pointer; outline: none; transition: color 0.2s; }
+.sh-step button:hover, .sh-step button:focus-visible { color: var(--ember); }
+.sh-step button:disabled { color: var(--hair); cursor: default; }
+.sh-step output { width: 18px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sh-count { margin: 10px 0 26px; text-align: right; font-size: 9.5px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.sh-count.warn { color: var(--ember); }
+
+.sh-row { display: flex; align-items: center; justify-content: space-between; min-height: 38px; }
+.sh-row > label { font-size: 9.5px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--ink-faint); }
+.sh-opts { display: flex; gap: 14px; }
+.sh-opts .sh-link { letter-spacing: 0.08em; text-indent: 0; font-variant-numeric: tabular-nums; text-transform: none; padding: 6px 2px; }
+.sh-seedbox { display: flex; align-items: center; gap: 16px; }
+.sh-seedbox input { width: 118px; font: inherit; font-size: 12px; letter-spacing: 0.14em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 5px 0; outline: none; user-select: text; transition: border-color 0.2s; }
+.sh-seedbox input:focus { border-color: var(--ember); }
+.sh-seedbox input::placeholder { color: var(--ink-faint); letter-spacing: 0.26em; text-transform: uppercase; font-size: 9.5px; }
+
+.sh-keys { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+.sh-keys dt, .sh-keys dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 11px; }
+.sh-keys dt { letter-spacing: 0.24em; text-transform: uppercase; }
+.sh-keys dd { color: var(--ink-dim); text-align: right; }
+.sh-note { margin: 0; padding-top: 22px; border-top: 1px solid var(--hair); font-size: 11.5px; line-height: 1.7; color: var(--ink-dim); }
+.sh-fail { position: absolute; left: 0; right: 0; top: 50%; margin: 0; text-align: center; color: var(--ember); letter-spacing: 0.1em; }
+
+/* 对局里的返回按钮（找不到控制条时的后备位置） */
+.btn.sh-float { position: fixed; left: 14px; top: 64px; background: var(--panel); border-color: var(--line); }
+
+@media (max-width: 560px) {
+  .sh-mark { letter-spacing: 0.7em; text-indent: 0.7em; }
+  .sh-nav { gap: 18px; }
+  .sh-fac { grid-template-columns: 5px 1fr auto; }
+  .sh-fac span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sh-home, .sh-sheet { animation: none; } }
+/* 清单页里的词靠边对齐：去掉为居中准备的首字缩进，右侧的把末尾字距收回去 */
+.sh-sheet .sh-link { text-indent: 0; }
+.sh-sheet .sh-go, .sh-presets, .sh-dice { margin-right: -0.3em; }

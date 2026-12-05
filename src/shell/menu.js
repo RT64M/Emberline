@@ -1,0 +1,135 @@
+// 菜单：主菜单（Begin / Arrange / Guide）与两张安静的清单页。只管界面与配置对象，开战交给调用方。
+import { FACTIONS } from '../data/index.js';
+import { S } from './text.js';
+import { SIDES, SPEEDS, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
+
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+};
+const label = (id) => id.toUpperCase();
+
+// HELIOS — VEIL / HELIOS ×2 · VEIL · LUMEN
+function lineupText(cfg) {
+  const parts = factionIds().filter((id) => cfg.counts[id] > 0).map((id) => label(id) + (cfg.counts[id] > 1 ? ` ×${cfg.counts[id]}` : ''));
+  return parts.join(totalSides(cfg) === 2 && parts.length === 2 ? S.versus : S.sep);
+}
+
+export function createMenu(root, cfg, { onStart }) {
+  const abort = new AbortController();
+
+  // ── 主菜单 ──
+  const home = el('div', 'sh-home');
+  const mark = el('h1', 'sh-mark', S.wordmark);
+  const nav = el('nav', 'sh-nav');
+  const item = (text, act) => { const b = el('button', 'sh-link', text); b.onclick = act; nav.append(b); return b; };
+  const iStart = item(S.nav.start, () => go());
+  item(S.nav.setup, () => show('setup'));
+  item(S.nav.guide, () => show('guide'));
+  const sides = el('div', 'sh-sides');
+  home.append(mark, nav, sides);
+
+  // ── 编排战局 ──
+  const setup = el('section', 'sh-sheet hidden');
+  setup.innerHTML = `<header><h2>${S.setup.title}</h2><div class="sh-presets"></div></header>
+    <div class="sh-facs"></div>
+    <div class="sh-count"></div>
+    <div class="sh-row sh-maprow"><label>${S.setup.map}</label><div class="sh-opts sh-maps"></div></div>
+    <div class="sh-row"><label for="sh-seed">${S.setup.seed}</label><div class="sh-seedbox"><input id="sh-seed" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${S.setup.seedHint}"><button class="sh-link sh-dice">${S.setup.dice}</button></div></div>
+    <div class="sh-row"><label>${S.setup.speed}</label><div class="sh-opts sh-speeds"></div></div>
+    <footer><button class="sh-link sh-back">${S.setup.back}</button><button class="sh-link sh-go">${S.setup.go}</button></footer>`;
+  const q = (s) => setup.querySelector(s);
+  const facRows = factionIds().map((id) => {
+    const row = el('div', 'sh-fac');
+    row.style.setProperty('--c', FACTIONS[id].color);
+    row.innerHTML = `<i></i><b>${label(id)}</b><span>${S.blurb[id] || ''}</span>
+      <div class="sh-step"><button aria-label="fewer">−</button><output></output><button aria-label="more">+</button></div>`;
+    const [minus, plus] = row.querySelectorAll('button');
+    const bump = (d) => { cfg.counts[id] = Math.max(0, cfg.counts[id] + d); sync(); };
+    minus.onclick = () => bump(-1);
+    plus.onclick = () => { if (totalSides(cfg) < SIDES.max) bump(1); };
+    q('.sh-facs').append(row);
+    return { id, row, minus, plus, out: row.querySelector('output') };
+  });
+  for (const key of Object.keys(PRESETS)) {
+    const b = el('button', 'sh-link', S.setup.presets[key] || key);
+    b.onclick = () => { PRESETS[key](cfg); sync(); };
+    q('.sh-presets').append(b);
+  }
+  const opts = (box, values, text, get, set) => values.map((v) => {
+    const b = el('button', 'sh-link', text(v));
+    b.onclick = () => { set(v); sync(); };
+    box.append(b);
+    return { b, on: () => get() === v };
+  });
+  const speedBtns = opts(q('.sh-speeds'), SPEEDS, (v) => v + '×', () => cfg.speed, (v) => { cfg.speed = v; });
+  const mapBtns = opts(q('.sh-maps'), mapIds(), label, () => cfg.map, (id) => { cfg.map = id; });
+  if (mapIds().length < 2) q('.sh-maprow').classList.add('hidden');   // 只有一张图时不占地方
+  const seed = q('#sh-seed');
+  seed.oninput = () => { seed.value = seed.value.replace(/\D/g, ''); cfg.seed = seed.value; };
+  q('.sh-dice').onclick = () => { cfg.seed = randomSeed(); sync(); };
+  q('.sh-back').onclick = () => show('home');
+  const bGo = q('.sh-go');
+  bGo.onclick = () => go();
+
+  // ── 观战指南 ──
+  const guide = el('section', 'sh-sheet hidden');
+  guide.innerHTML = `<header><h2>${S.guide.title}</h2></header>
+    <dl class="sh-keys">${S.guide.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <p class="sh-note">${S.guide.note}</p>
+    <footer><button class="sh-link sh-back">${S.guide.back}</button></footer>`;
+  guide.querySelector('.sh-back').onclick = () => show('home');
+
+  root.append(home, setup, guide);
+
+  let screen = 'home';
+  const ready = () => totalSides(cfg) >= SIDES.min;
+
+  function sync() {
+    const total = totalSides(cfg), full = total >= SIDES.max;
+    for (const r of facRows) {
+      const n = cfg.counts[r.id];
+      r.row.classList.toggle('on', n > 0);
+      r.out.textContent = n;
+      r.minus.disabled = n === 0;
+      r.plus.disabled = full;
+    }
+    q('.sh-count').textContent = ready() ? S.setup.sides(total, SIDES.max) : S.setup.needMore(SIDES.min);
+    q('.sh-count').classList.toggle('warn', !ready());
+    for (const s of [...speedBtns, ...mapBtns]) s.b.classList.toggle('on', s.on());
+    if (seed.value !== cfg.seed) seed.value = cfg.seed;
+    bGo.disabled = iStart.disabled = !ready();
+    sides.textContent = ready() ? lineupText(cfg) : S.setup.needMore(SIDES.min);
+  }
+
+  function show(name) {
+    screen = name;
+    setup.classList.toggle('hidden', name !== 'setup');
+    guide.classList.toggle('hidden', name !== 'guide');
+    root.dataset.screen = name;
+    (name === 'setup' ? bGo : name === 'guide' ? guide.querySelector('.sh-back') : iStart).focus({ preventScroll: true });
+  }
+
+  function go() {
+    if (!ready()) return;
+    abort.abort();
+    onStart(cfg);
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape' && screen !== 'home') { show('home'); return; }
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (screen === 'home' && step) {
+      const items = [...nav.children].filter((b) => !b.disabled);
+      items[(Math.max(0, items.indexOf(document.activeElement)) + step + items.length) % items.length].focus();
+      e.preventDefault();
+    } else if (screen === 'setup' && e.key === 'Enter' && document.activeElement.tagName !== 'BUTTON') go();
+  }, { signal: abort.signal });
+
+  sync();
+  show('home');
+  return { destroy: () => abort.abort() };
+}
