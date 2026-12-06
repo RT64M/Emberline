@@ -1,22 +1,42 @@
 // 导演镜头：按「过去热度 + 实时交火 + 提前预判」自动把镜头带到最值得看的地方；玩家一动手就让出控制权。
 // mode：auto 导演 / manual 自由 / follow 跟随单舰
+// 节奏：每次换场（cut）后，镜头到位了才开始计停留时间；没到位、没停够，就不会再切到别处（就近微调不受限）。
+// 景别：小规模交火拉近，大场面按交火范围拉远；几处同时开打就退到能同时看见它们的全景；行军时把舰队和目的地一起框进来。
 import { UNIT_DEFS } from '../data/index.js';
+import { orderPoint } from '../sim/ai/squad.js';
 import { T } from './i18n.js';
 import { tr } from '../i18n/lang.js';
 
 const CELL = 600;
-// 导演取景参数：选点权重、取景团半径与下限、缩放范围（每个世界单位多少屏幕像素）、特写节奏
-const SHOT = { minFight: 3, liveWeight: 4, cluster: 520, minSpread: 260, min: 0.42, max: 1.05, cruise: 0.6, hero: 1.2, heroEvery: 7, heroFor: 7 };
+// 导演取景参数：选点权重、交火团与搜索半径、缩放上限（每个世界单位多少屏幕像素）、特写节奏
+// min 是多线全景的最近景别上限；max / cruise / hero 分别限制交火、行军与特写的最近倍率
+const SHOT = { minFight: 3, liveWeight: 4, cluster: 520, search: 1300, min: 0.42, max: 1.05, cruise: 0.6, hero: 1.2, heroEvery: 12, heroFor: 5, heroDelay: 8 };
+// 取景按实际横纵包围框计算；留出 HUD 与舰体运动余量，不用固定缩放下限硬裁战场。
+const FRAME = { pad: 80, body: 1.6, width: 0.88, height: 0.94, minSpan: 260, zoomChange: 0.35, top: 88, desktopTop: 176, desktopWidth: 1100, bottom: 56, portraitBottom: 88 };
+// 运镜按现实时间推进；追踪同一批主体时兼顾模拟流速，避免高速行军甩开相机。
+const MOTION = { far: 0.9, travel: 3.2, track: 6, zoom: 2, simScale: 3 };
+// 热点需要明显占优才换场；回访冷却阻止两处战斗来回争夺镜头。
+const PICK = { every: 0.25, stronger: 1.7, extra: 8, hold: 5, tour: 18, revisit: 12, fleetRatio: 1.4, fleetHold: 8 };
+// 换场节奏：位置与缩放连续稳定 stable 秒才算到位，再完整停留 min 秒；没有超时放行。
+// 追踪过程中再次落后则清零停留时间；缩放换景也经过同一把锁。
+const HOLD = { min: 3, stable: 0.35, near: 0.06, zoomTol: 0.08, far: 0.6 };
+// 全景：别处交火达到最热处的 enter 倍就退到全景，跌破 leave 倍（且已停够 hold 秒）才回到单处；
+// 两处至少隔 gap 格、各自至少 live 艘正在挨打才算两条战线；pad 是全景四周留的边；march 以内的行军把目的地一起框进来
+const WIDE = { enter: 0.6, leave: 0.35, gap: 3, live: 2, max: 3, hold: 4, pad: 240, march: 3200, readable: 0.22, glance: 7, detail: 12 };
 
 export function createDirector(cam) {
   let world = null, n = 0, heat = null, live = null, pre = null;
-  const cueCd = new Map();
+  const cueCd = new Map(), visited = new Map();
+  let stableFor = 0, nextWide = 0, marchSq = null, composition = null, heroPoints = null;
   const st = {
     mode: 'auto', follow: null,
     fx: 0, fy: 0,            // 当前关注点
-    dwell: 0,                // 在当前关注点停留的现实秒数
+    dwell: 0,                // 镜头到位后已停留的现实秒数（运镜途中不计）
+    arrived: true, cutAt: 0, // 上次换场后镜头是否已到位、换场时刻
+    cutting: false,          // 这一轮决策里已经决定换场：本轮后续取景可以落到别处
+    wide: false,             // 正在用全景同时看几处战线
     tx: 0, ty: 0, tz: 0.2,   // 镜头目标
-    hero: null, heroUntil: 0, nextHero: 8,
+    hero: null, nextHero: SHOT.heroDelay,
     cue: null,               // 高优先级预判镜头（主炮蓄力、母星濒危、增援跃迁、复国等）
     pick: 0, clock: 0, label: '',
   };
@@ -27,8 +47,9 @@ export function createDirector(cam) {
     heat = new Float32Array(n * n);
     live = new Float32Array(n * n);
     pre = new Float32Array(n * n);
-    cueCd.clear();
-    st.mode = 'auto'; st.follow = null; st.hero = null; st.cue = null; st.dwell = 99; st.clock = 0; st.nextHero = 8;
+    cueCd.clear(); visited.clear(); stableFor = 0; nextWide = 0; marchSq = null; composition = null; heroPoints = null;
+    st.mode = 'auto'; st.follow = null; st.hero = null; st.cue = null; st.dwell = 99; st.arrived = true; st.wide = false; st.clock = 0; st.nextHero = SHOT.heroDelay;
+    st.cutAt = 0; st.cutting = false; st.pick = 0; st.label = T.shot.overview;
     st.fx = w.cx; st.fy = w.cy;
     cam.fit(w.size);
     st.tx = cam.x; st.ty = cam.y; st.tz = cam.zoom;
@@ -40,6 +61,49 @@ export function createDirector(cam) {
   };
   const add = (x, y, v) => addTo(heat, x, y, v);
   const addPre = (x, y, v) => addTo(pre, x, y, v);
+
+  // ── 景别与换场 ──
+  const overview = () => Math.min(cam.vw, cam.vh) / (world.size * 1.02);
+  // 横纵各算一次能容纳的倍率，取较小值：竖屏不裁左右，横屏不浪费横向空间。
+  function bounds(points, cap = SHOT.max, pad = FRAME.pad) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of points) {
+      const r = (p.radius || 0) * FRAME.body;
+      x0 = Math.min(x0, p.x - r); x1 = Math.max(x1, p.x + r);
+      y0 = Math.min(y0, p.y - r); y1 = Math.max(y1, p.y + r);
+    }
+    // HUD 上沿与底部控制条不是战场；横屏短边尤其要扣掉它们，再把主体放在可用区中心。
+    const top = Math.min(cam.vh / 4, cam.vw >= FRAME.desktopWidth ? FRAME.desktopTop : FRAME.top);
+    const bottom = Math.min(cam.vh / 4, cam.vh > cam.vw ? FRAME.portraitBottom : FRAME.bottom);
+    const z = Math.min(cap, cam.vw * FRAME.width / Math.max(FRAME.minSpan, x1 - x0 + pad * 2),
+      (cam.vh - top - bottom) * FRAME.height / Math.max(FRAME.minSpan, y1 - y0 + pad * 2));
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (top - bottom) / (2 * z), z };
+  }
+  const isFar = (x, y) => Math.hypot(x - st.tx, y - st.ty) * st.tz > Math.max(cam.vw, cam.vh) * HOLD.far;
+  const settled = (secs = HOLD.min) => st.arrived && st.dwell >= secs;
+  function cut() { st.cutAt = st.clock; st.arrived = false; st.dwell = 0; stableFor = 0; st.cutting = true; composition = null; heroPoints = null; }
+  // 位置和景别都算换景；所有自主选点只在停稳后运行，连续追踪仍然保留。
+  function aim(x, y, z, label) {
+    if ((isFar(x, y) || Math.abs(Math.log(z / st.tz)) > FRAME.zoomChange) && !st.cutting) {
+      if (!settled()) return false;
+      cut();
+    }
+    composition = null;
+    st.tx = x; st.ty = y; st.tz = z; st.label = label;
+    return true;
+  }
+
+  // 选场和追踪分开：锁住的是主体，不是旧坐标；运镜途中只跟原主体，不重新挑热区。
+  function aimFrame(f, label, cap = SHOT.max, pad = FRAME.pad) {
+    if (!aim(f.x, f.y, f.z, label)) return false;
+    composition = { points: f.points, cap, pad };
+    return true;
+  }
+  function trackFrame() {
+    if (!composition) return;
+    const f = bounds(composition.points, composition.cap, composition.pad);
+    st.tx = f.x; st.ty = f.y; st.tz = f.z;
+  }
 
   function onEvents(events) {
     for (const e of events) {
@@ -165,6 +229,9 @@ export function createDirector(cam) {
       }
     }
 
+    // 终局决战打响：拉到全局看一眼全场（每局一次）
+    if (world.finale && !cueCd.has('finale')) wantCue('finale', 150, 4.5, world.cx, world.cy, overview(), null, null, T.shot.finale);
+
     // 4. 编队逼近敌方母星/设施，以及两支敌对编队即将正面接战
     const act = [];
     for (const sq of world.squads) {
@@ -206,16 +273,19 @@ export function createDirector(cam) {
     const c = st.cue;
     if (!c) return false;
     let x = c.x, y = c.y, z = c.zoom;
-    if (c.u && c.u.alive) {
-      x = c.u.x; y = c.u.y;
-      if (c.t && c.t.alive) {
-        const d = Math.hypot(c.t.x - x, c.t.y - y);
-        if (d < 1600) {
-          x = x * 0.55 + c.t.x * 0.45;
-          y = y * 0.55 + c.t.y * 0.45;
-          z = Math.min(SHOT.max, Math.max(SHOT.min, Math.min(cam.vw, cam.vh) / (d + 520)));
+    if (c.key === 'finale') z = overview();
+    else {
+      // 一个预告镜头只选一次主体；途中不因目标阵亡或局部权重变化换到另一团。
+      if (!c.points) {
+        c.points = [c.u?.alive ? c.u : { x: c.x, y: c.y }];
+        if (c.t?.alive) c.points.push(c.t);
+        // 母星、弹着点和增援带上附近交火；主炮同时包含发射者与目标。
+        if (!c.t) {
+          const f = frame(c.points[0].x, c.points[0].y, SHOT.cluster);
+          if (f) c.points.push(...f.points);
         }
       }
+      ({ x, y, z } = bounds(c.points, c.zoom));
     }
     st.tx = x; st.ty = y; st.tz = z;
     st.fx = x; st.fy = y;
@@ -223,8 +293,8 @@ export function createDirector(cam) {
     return true;
   }
 
-  // 取景：围住关注点附近正在交火（或即将交火）的单位，按价值加权取重心，
-  // 半径取七成单位所在的距离，免得一两艘掉队的船把镜头拉远成一片空域。
+  // 取景：按邻域价值挑出关注点附近的主交火团，再用包围框取中心。
+  // 只纳入同一交火团与其射击目标；团内不再丢弃边缘三成舰船，避免窄屏裁掉交战一方。
   function frame(x, y, r) {
     const pts = [];
     let hero = null, hs = 0;
@@ -234,7 +304,6 @@ export function createDirector(cam) {
       if (dx * dx + dy * dy > r * r) continue;
       const hot = world.time - u.lastHit < 3;
       pts.push({ u, hot, w: (hot ? 3 : 1) * (u.isStructure ? 0.5 : 1) * (4 + (u.value || 0) * 0.05) });
-      if (u.cls === 'L' && hot) { const s = u.value + u.kills * 20; if (s > hs) { hs = s; hero = u; } }
     }
     if (!pts.length) return null;
     const hot = pts.filter((p) => p.hot);
@@ -249,92 +318,178 @@ export function createDirector(cam) {
       for (const b of use) { const dx = a.u.x - b.u.x, dy = a.u.y - b.u.y; if (dx * dx + dy * dy < R2) s += b.w; }
       if (s > best) { best = s; seed = a; }
     }
-    use = use.filter((p) => { const dx = p.u.x - seed.u.x, dy = p.u.y - seed.u.y; return dx * dx + dy * dy < R2 * 2.25; });
-    let sw = 0, cx = 0, cy = 0;
-    for (const p of use) { sw += p.w; cx += p.u.x * p.w; cy += p.u.y * p.w; }
-    cx /= sw; cy /= sw;
-    const ds = use.map((p) => Math.hypot(p.u.x - cx, p.u.y - cy)).sort((a, b) => a - b);
-    const spread = ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.7))];
-    return { x: cx, y: cy, r: Math.max(spread, SHOT.minSpread), hero, firing: firing && use.length >= SHOT.minFight };
+    // 连通扩展能框住会战，不把大阵型强行截成固定半径的小团。
+    const group = [seed], seen = new Set([seed]);
+    for (let i = 0; i < group.length; i++) for (const p of use) {
+      if (!seen.has(p) && Math.hypot(p.u.x - group[i].u.x, p.u.y - group[i].u.y) <= SHOT.cluster) { seen.add(p); group.push(p); }
+    }
+    const points = group.map((p) => p.u), ids = new Set(points);
+    for (const p of group) {
+      const u = p.u;
+      if (u.cls === 'L' && p.hot) { const s = u.value + u.kills * 20; if (s > hs) { hs = s; hero = u; } }
+      for (const m of u.mounts || []) if (m.tgt?.alive && !ids.has(m.tgt) && Math.hypot(m.tgt.x - u.x, m.tgt.y - u.y) <= SHOT.search) {
+        ids.add(m.tgt); points.push(m.tgt);
+      }
+    }
+    return { ...bounds(points), points, hero, firing: firing && group.length >= SHOT.minFight };
   }
 
-  // 没仗打（或只有零星几艘在互射）：跟最大的那支在途编队，实在没有就看全局
+  // 没仗打（或只有零星几艘在互射）：跟最大的那支在途编队——离目的地不远就把目的地一起框进来，越近越拉近；
+  // 实在没有编队就看全局。换不过去（还没停够）返回 false
+  const dest = { x: 0, y: 0 };
   function lull() {
     let sq = null;
     for (const s of world.squads) if (s.role === 'strike' && !s.dead && s.members.length && (!sq || s.str > sq.str)) sq = s;
-    if (sq) { st.tx = sq.cx; st.ty = sq.cy; st.tz = SHOT.cruise; st.fx = sq.cx; st.fy = sq.cy; st.label = T.shot.fleet; }
-    else { st.tx = world.cx; st.ty = world.cy; st.tz = Math.min(cam.vw, cam.vh) / world.size; st.label = T.shot.overview; }
+    if (marchSq && marchSq.role === 'strike' && !marchSq.dead && marchSq.members.length && (!sq || sq.str < marchSq.str * PICK.fleetRatio || !settled(PICK.fleetHold))) sq = marchSq;
+    if (sq) {
+      const points = sq.members.filter((u) => u.alive);
+      if (!points.length) points.push({ x: sq.cx, y: sq.cy });
+      if (sq.order) {
+        orderPoint(sq, dest);
+        const d = Math.hypot(dest.x - sq.cx, dest.y - sq.cy);
+        if (d < WIDE.march) points.push({ x: dest.x, y: dest.y });
+      }
+      const f = bounds(points, SHOT.cruise);
+      if (!aimFrame({ ...f, points }, T.shot.fleet, SHOT.cruise)) return false;
+      marchSq = sq; st.fx = sq.cx; st.fy = sq.cy;
+    } else if (!aim(world.cx, world.cy, overview(), T.shot.overview)) return false;
     st.hero = null;
+    return true;
+  }
+
+  // 同时在打的几条战线：以最热的一格为首，再找远离它、热度够、确实在交火的格子；不足两处返回 null
+  function fronts(best, bs, cand) {
+    const n0 = best % n, m0 = Math.floor(best / n);
+    if (liveAround(n0, m0) < WIDE.live) return null;
+    const k = st.wide ? WIDE.leave : WIDE.enter;
+    const list = [{ cx: n0, cy: m0, s: bs }];
+    cand.sort((a, b) => b.s - a.s);
+    for (const c of cand) {
+      if (list.length >= WIDE.max || c.s < bs * k) break;
+      const cx = c.i % n, cy = Math.floor(c.i / n);
+      if (list.some((f) => Math.max(Math.abs(f.cx - cx), Math.abs(f.cy - cy)) < WIDE.gap)) continue;
+      if (liveAround(cx, cy) < WIDE.live) continue;
+      list.push({ cx, cy, s: c.s });
+    }
+    return list.length >= 2 ? list.map((f) => ({ x: (f.cx + 0.5) * CELL, y: (f.cy + 0.5) * CELL, s: f.s })) : null;
+  }
+  // 全景按各条真实交火团的包围框取景，不以网格中心和热度重心代替战场边界。
+  function wideFrame(fs) {
+    const points = [];
+    for (const f of fs) {
+      const local = frame(f.x, f.y, SHOT.search);
+      if (local) points.push(...local.points);
+      else points.push(f);
+    }
+    return { ...bounds(points, SHOT.min, WIDE.pad), points };
+  }
+  function aimWide(fs) {
+    const f = wideFrame(fs);
+    aimFrame(f, T.shot.fronts, SHOT.min, WIDE.pad);
+  }
+
+  function trackHero() {
+    const u = st.hero;
+    if (!u?.alive) return;
+    if (!heroPoints || heroPoints[0] !== u) {
+      heroPoints = [u];
+      for (const m of u.mounts || []) if (m.tgt?.alive && Math.hypot(m.tgt.x - u.x, m.tgt.y - u.y) <= SHOT.search) heroPoints.push(m.tgt);
+    }
+    const f = bounds(heroPoints, SHOT.hero);
+    st.tx = f.x; st.ty = f.y; st.tz = f.z;
   }
 
   function think(realDt) {
     st.pick -= realDt;
     if (st.pick > 0) return;
-    st.pick = 0.25;
+    st.pick = PICK.every;
+    st.cutting = false;
+
+    // 所有选场路径（包括近处预判、特写与结算）共用停稳锁；运镜途中不抢镜。
+    if (!settled()) return;
 
     // 终局：定格在最后倒下的母星
     if (world.over) {
-      st.cue = null;
+      st.cue = null; st.hero = null; st.wide = false;
       const loser = world.factions.filter((F) => !F.alive).sort((a, b) => b.diedAt - a.diedAt)[0];
-      if (loser) { st.tx = loser.home.x; st.ty = loser.home.y; st.tz = 0.55; st.label = T.shot.finale; }
+      if (loser) { const f = bounds([loser.home], SHOT.cruise); aim(f.x, f.y, f.z, T.shot.finale); }
       return;
     }
 
     countLive();
     const bestCue = anticipate();
 
-    // 高优先级预判事件：抢在爆发前就位并停留几秒
-    if (st.cue && st.clock >= st.cue.until) st.cue = null;
-    if (bestCue && (!st.cue || bestCue.priority > st.cue.priority + 15)) {
-      st.cue = { ...bestCue, until: st.clock + bestCue.hold };
+    // 高优先级预判事件：到位后停够 hold 秒才结束；附近新事件也不绕过停稳锁。
+    if (st.cue && settled(st.cue.hold)) st.cue = null;
+    if (st.wide && !settled(WIDE.hold)) return;
+    if (bestCue && (!st.cue || bestCue.priority > st.cue.priority + 15) && settled()) {
+      st.cue = { ...bestCue };
       cueCd.set(bestCue.key, st.clock + 12);
       st.hero = null;
-      st.dwell = 0;
+      st.wide = false;
+      cut();
     }
     if (trackCue()) return;
 
     let best = -1, bs = 0;
+    const cand = [];
     for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) {
       const i = cy * n + cx;
       if (heat[i] < 0.5 && !live[i] && pre[i] < 1) continue;
       const s = around(cx, cy);
+      cand.push({ i, s });
       if (s > bs) { bs = s; best = i; }
     }
+    if (best < 0 || bs < 4) { if (lull()) st.wide = false; return; }
+
+    const bx = ((best % n) + 0.5) * CELL, by = (Math.floor(best / n) + 0.5) * CELL;
+
+    // 几处同时开打：先给全景交代局势；太远看不清时，短暂总览后留出一段局部细看时间
+    const fs = fronts(best, bs, cand);
+    if (st.wide) {
+      if (fs && !(wideFrame(fs).z < WIDE.readable && settled(WIDE.glance))) { aimWide(fs); return; }
+      nextWide = st.clock + WIDE.detail;
+      if (!settled(WIDE.hold)) return;
+      st.wide = false;
+      st.fx = bx; st.fy = by; st.hero = null; st.nextHero = st.clock + SHOT.heroDelay;
+      cut();
+    } else if (fs && st.clock >= nextWide && settled()) {
+      st.wide = true; st.hero = null;
+      cut();
+      aimWide(fs);
+      return;
+    }
+
     const curCx = Math.floor(st.fx / CELL), curCy = Math.floor(st.fy / CELL);
     const inBounds = curCx >= 0 && curCy >= 0 && curCx < n && curCy < n;
     const cur = inBounds ? around(curCx, curCy) : 0;
-
-    if (best < 0 || bs < 4) { lull(); return; }
-
-    const bx = ((best % n) + 0.5) * CELL, by = (Math.floor(best / n) + 0.5) * CELL;
     const moved = Math.hypot(bx - st.fx, by - st.fy) > CELL * 1.6;
     const bestPre = preAround(best % n, Math.floor(best / n));
-    // 换场条件：别处明显更激烈且已停留够久；或者这里已冷下来而别处正在交火/即将接战
+    // 换场条件（都要求当前镜头已到位并停够）：别处明显更激烈；或者这里已冷下来而别处正在交火/即将接战
     const cold = inBounds && liveAround(curCx, curCy) < 1 && preAround(curCx, curCy) < 15 &&
       (liveAround(best % n, Math.floor(best / n)) >= 2 || bestPre >= 24);
-    if (moved && ((bs > cur * 1.6 + 6 && st.dwell > 5) || cur < 3 || (cold && st.dwell > 1.5) || (st.dwell > 16 && bs > cur * 0.9))) {
-      st.fx = bx; st.fy = by; st.dwell = 0; st.hero = null; st.nextHero = st.clock + 6;
+    if (moved && settled() && (visited.get(best) || 0) <= st.clock && ((bs > cur * PICK.stronger + PICK.extra && st.dwell > PICK.hold) || cur < 3 || cold || (st.dwell > PICK.tour && bs > cur * 0.9))) {
+      if (inBounds) visited.set(curCy * n + curCx, st.clock + PICK.revisit);
+      st.fx = bx; st.fy = by; st.hero = null; st.nextHero = st.clock + SHOT.heroDelay;
+      cut();
     } else if (!moved) { st.fx += (bx - st.fx) * 0.3; st.fy += (by - st.fy) * 0.3; }
 
-    const f = frame(st.fx, st.fy, 1300);
+    const f = frame(st.fx, st.fy, SHOT.search);
     if (!f) return;
     const fCx = Math.floor(st.fx / CELL), fCy = Math.floor(st.fy / CELL);
     const preHot = fCx >= 0 && fCy >= 0 && fCx < n && fCy < n && preAround(fCx, fCy) >= 18;
     if (!f.firing && !preHot && !st.hero) { lull(); return; }
-    // 特写：隔一阵挑一艘正在交战的主力舰拉近看几秒
-    if (st.hero && (!st.hero.alive || st.clock > st.heroUntil)) { st.hero = null; st.nextHero = st.clock + SHOT.heroEvery; }
-    if (!st.hero && f.hero && st.clock > st.nextHero) { st.hero = f.hero; st.heroUntil = st.clock + SHOT.heroFor; }
-    if (st.hero) { st.tx = st.hero.x; st.ty = st.hero.y; st.tz = SHOT.hero; st.label = T.shot.hero(tr(st.hero.def.name)); return; }
-    st.tx = f.x; st.ty = f.y;
-    // 框住交火圈再留一点边；最远也只拉到能看清舰形的距离
-    st.tz = Math.min(SHOT.max, Math.max(SHOT.min, Math.min(cam.vw, cam.vh) / (2 * (f.r + 220))));
-    st.label = T.shot.battle;
+    // 特写：隔一阵挑一艘正在交战的主力舰拉近，到位后看 heroFor 秒
+    if (st.hero && (!st.hero.alive || settled(SHOT.heroFor))) { st.hero = null; st.nextHero = st.clock + SHOT.heroEvery; cut(); }
+    if (!st.hero && f.hero && st.clock > st.nextHero && settled()) { st.hero = f.hero; cut(); }
+    if (st.hero) { trackHero(); st.label = T.shot.hero(tr(st.hero.def.name)); return; }
+    // 小规模交火自然拉近，会战按完整交火团退远；缩放无硬下限。
+    aimFrame(f, T.shot.battle);
   }
 
   function update(realDt, simDt) {
     if (!world) return;
     st.clock += realDt;
-    st.dwell += realDt;
     if (simDt > 0) decay(simDt);
     cam.shake *= Math.exp(-realDt * 6);
     if (cam.shake < 0.2) cam.shake = 0;
@@ -350,22 +505,34 @@ export function createDirector(cam) {
     if (st.mode !== 'auto') return;
     think(realDt);
     if (st.cue) trackCue();
-    else if (st.hero && st.hero.alive) { st.tx = st.hero.x; st.ty = st.hero.y; }
+    else if (st.hero && st.hero.alive) trackHero();
+    else trackFrame();
+    // 连续稳定才计停留；目标又跑远、缩放未到位时重新等，绝不靠超时假装到位。
+    const near = Math.hypot(st.tx - cam.x, st.ty - cam.y) * cam.zoom < Math.min(cam.vw, cam.vh) * HOLD.near && Math.abs(Math.log(st.tz / cam.zoom)) < HOLD.zoomTol;
+    if (!near) { stableFor = 0; st.arrived = false; st.dwell = 0; }
+    else if (!st.arrived) { stableFor += realDt; if (stableFor >= HOLD.stable) st.arrived = true; }
+    else st.dwell += realDt;
     // 远距离换场用更快的缓动，近处微调则慢慢跟
-    const far = Math.hypot(st.tx - cam.x, st.ty - cam.y) * cam.zoom > Math.max(cam.vw, cam.vh) * 0.9;
-    // 高流速下战场变化也快：缓动按「现实时间」和「三分之一模拟时间」中较大的那个走，免得镜头跟不上
-    const dt = Math.max(realDt, simDt / 3);
-    const k = 1 - Math.exp(-dt * (far ? 3.2 : 1.8));
+    const far = Math.hypot(st.tx - cam.x, st.ty - cam.y) * cam.zoom > Math.max(cam.vw, cam.vh) * MOTION.far;
+    // 追踪同一主体按模拟流速跟上；无主体的全局镜头仍缓慢运镜。
+    const tracking = st.cue || st.hero || composition;
+    const dt = Math.max(realDt, simDt / (tracking ? 1 : MOTION.simScale));
+    const k = 1 - Math.exp(-dt * (far ? MOTION.travel : MOTION.track));
     cam.x += (st.tx - cam.x) * k;
     cam.y += (st.ty - cam.y) * k;
-    cam.zoom *= Math.pow(st.tz / cam.zoom, 1 - Math.exp(-dt * 1.4));
+    cam.zoom *= Math.pow(st.tz / cam.zoom, 1 - Math.exp(-dt * MOTION.zoom));
   }
 
   return {
     state: st, setWorld, onEvents, update,
-    setAuto() { st.mode = 'auto'; st.follow = null; st.pick = 0; st.dwell = 99; },
-    setManual() { st.mode = 'manual'; st.follow = null; st.hero = null; st.cue = null; },
-    followUnit(u) { st.mode = 'follow'; st.follow = u; st.hero = null; st.cue = null; if (cam.zoom < 0.7) cam.zoom = 0.9; },
+    setAuto() {
+      if (st.mode === 'auto') return;
+      st.mode = 'auto'; st.follow = null; st.hero = null; st.cue = null; st.wide = false; st.pick = 0;
+      st.tx = cam.x; st.ty = cam.y; st.tz = cam.zoom; st.fx = cam.x; st.fy = cam.y;
+      st.dwell = HOLD.min; st.arrived = true; stableFor = 0; composition = null;
+    },
+    setManual() { st.mode = 'manual'; st.follow = null; st.hero = null; st.cue = null; composition = null; },
+    followUnit(u) { st.mode = 'follow'; st.follow = u; st.hero = null; st.cue = null; composition = null; if (cam.zoom < 0.7) cam.zoom = 0.9; },
     get followed() { return st.mode === 'follow' ? st.follow : st.mode === 'auto' ? (st.cue?.u?.alive ? st.cue.u : st.hero) : null; },
   };
 }
