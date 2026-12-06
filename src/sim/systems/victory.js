@@ -40,13 +40,18 @@ export function victory(world) {
   }
   const burnT = world.time - fin.startAt - fin.burnDelay;
   if (world.finale && burnT >= 0) {
-    // 兜底：场上所有单位（母星、设施、舰船）按同样的比例自燃，越烧越快。战斗里伤得重的先倒，不会拖成无限对峙
+    // 兜底：每家每秒承受同样的固定伤害（越烧越快），按当前生命比例摊到它所有的单位——舰船、设施（含节点建筑）与母星。
+    // 家底厚的一方撑得久；自燃从不单独烧死某一艘残血舰，只在一家的总生命耗尽时才让它整体倒下，
+    // 所以决战里的舰船是因为血少了被敌人打掉，而不是在路上自毁
     if (!world.burning) { world.burning = true; world.events.push({ t: 'burn' }); }
-    const rate = fin.burnPerSec * Math.pow(2, burnT / fin.burnDouble) * world.dt;
+    const dmg = fin.burnDps * Math.pow(2, burnT / fin.burnDouble) * world.dt;
+    const pool = world.factions.map(() => 0);
+    for (const u of world.units) if (u.alive) pool[u.f] += u.hp;
     for (const u of world.units) {
       if (!u.alive) continue;
-      u.hp -= u.maxHp * rate;
-      if (u.hp <= 0) { u.hp = 0; u.alive = false; world.events.push({ t: 'death', u, by: -1, killer: null }); }
+      const k = pool[u.f] > dmg ? dmg / pool[u.f] : 1;
+      u.hp -= u.hp * k;
+      if (k >= 1) { u.hp = 0; u.alive = false; world.events.push({ t: 'death', u, by: -1, killer: null }); }
     }
   }
 
