@@ -14,7 +14,7 @@ export const mapIds = () => Object.keys(MAPS);
 
 export function defaultConfig() {
   const counts = {};
-  factionIds().forEach((id, i) => { counts[id] = i < 2 ? 1 : 0; });
+  factionIds().forEach((id, i) => { counts[id] = i < 4 ? 1 : 0; });
   return { counts, seed: '', speed: 1, map: mapIds()[0] };
 }
 

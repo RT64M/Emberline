@@ -15,7 +15,7 @@ const all = Object.keys(FACTIONS);
 function parseFactions() {
   const list = (params.get('factions') || '').split(',').map((s) => s.trim()).filter((s) => FACTIONS[s]);
   if (list.length >= 2) return list;
-  const n = Math.min(6, Math.max(2, parseInt(params.get('n'), 10) || 2));
+  const n = Math.min(6, Math.max(2, parseInt(params.get('n'), 10) || 4));
   return Array.from({ length: n }, (_, i) => all[i % all.length]);
 }
 
