@@ -56,7 +56,9 @@ export const FACTIONS = {
       pdAdapt: { missileThreshold: 0.35, minPd: 1, rangeMatchFrac: 0.9, escortPdBonus: 1.6, longCapBonus: 1.1, shortCapPenalty: 0.4 },
       behaviorMap: { orbit: 'pounce', strafe: 'bombrun', kite: 'broodmother' },
       // 放飞的工蜂和刺蜂是母舰护翼；离队过远时先回母舰，不把补员变成脱离主队的追击舰。
-      hangarEscort: { returnRadius: 560 },
+      // 越出 returnRadius 才回航、回到 rejoinRadius 以内才放开（中间是缓冲带，免得在圈边来回拉扯）；
+      // 交战时的机动落点收在母舰 leash 以内；够不着目标或没有目标时在母舰 guardRadius 处盘旋护卫。
+      hangarEscort: { returnRadius: 560, rejoinRadius: 380, leash: 480, guardRadius: 240 },
       finaleSwarm: { supportReach: 2600, supportBias: 1.8 },  // 多方决战让轻队与就近主力围同一支敌军，用数量而不是单舰硬拼。
       raidEconomy: { busy: 0.75, frontDock: 1.1, duplicate: 0.42, minCoverage: 0.8 },
       keepLines: { alertPatience: 0.8, interval: 3 },

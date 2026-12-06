@@ -10,6 +10,12 @@ function orbitPoint(u, t, R, lead, side) {
   u.ctl.y = t.y + Math.sin(a) * (R + t.radius);
 }
 
+// 把机动落点收进母舰周围 r 以内（舰载机护航）
+function leash(ctl, c, r) {
+  const dx = ctl.x - c.x, dy = ctl.y - c.y, d = Math.hypot(dx, dy);
+  if (d > r) { ctl.x = c.x + (dx / d) * r; ctl.y = c.y + (dy / d) * r; }
+}
+
 function beamApproach(u, t, world) {
   const aim = world.factions[u.f].def.doctrine.duelBeamLead;
   const ahead = aim && world.factions.length === 2 && !t.isStructure &&
@@ -381,10 +387,18 @@ export function ships(world) {
 
     const carrier = ai.hangarParent, escort = carrier && F.def.doctrine.hangarEscort;
     if (carrier && !carrier.alive) ai.hangarParent = null; // 母舰失效后恢复原机动，释放旧引用。
-    if (escort && carrier.alive && Math.hypot(carrier.x - u.x, carrier.y - u.y) > escort.returnRadius) {
-      // 离母舰太远先归队；返航期间武器仍可自主开火。
-      u.ctl.x = carrier.x; u.ctl.y = carrier.y; u.ctl.speed = def.speed;
-      continue;
+    const leashed = escort && carrier.alive;
+    if (leashed) {
+      const dc = Math.hypot(carrier.x - u.x, carrier.y - u.y);
+      // 离母舰太远先归队，回到缓冲带以内才放开；返航期间武器仍可自主开火。
+      if (ai.recall ? dc > escort.rejoinRadius : dc > escort.returnRadius) {
+        ai.recall = true;
+        u.ctl.x = carrier.x; u.ctl.y = carrier.y; u.ctl.speed = def.speed;
+        continue;
+      }
+      ai.recall = false;
+      // 目标在拴绳范围外够不着：不去追，留在母舰身边
+      if (t && Math.hypot(t.x - carrier.x, t.y - carrier.y) - t.radius > escort.leash + def.prefRange) t = null;
     }
     const sq = u.squad;
     const goal = sq?.order.type === 'attack' ? sq.order.unit : null;
@@ -449,11 +463,17 @@ export function ships(world) {
       }
       const beh = F.def.doctrine.behaviorMap?.[def.behavior] || def.behavior;
       BEHAVIORS[beh](u, t, d, def.prefRange, side, world);
+      if (leashed) leash(u.ctl, carrier, escort.leash);
       continue;
     }
 
-    // 没有对手：回编队位置
+    // 没有对手：回编队位置（舰载机则绕母舰护卫）
     if (ai.state === 'out' || ai.state === 'recover') ai.state = 'idle';
+    if (leashed) {
+      orbitPoint(u, carrier, escort.guardRadius, 0.6, side);
+      u.ctl.speed = def.speed * 0.7;
+      continue;
+    }
     if (!sq) { u.ctl.x = F.rally.x; u.ctl.y = F.rally.y; u.ctl.speed = def.speed; continue; }
     formationSlot(sq, ai.formationIndex, world.cfg.ai.formation, S);
     u.ctl.x = S.x; u.ctl.y = S.y;
