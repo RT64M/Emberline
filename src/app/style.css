@@ -9,6 +9,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #stage:active { cursor: grabbing; }
 #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; }
 #hud > * { pointer-events: auto; }
+/* 触屏：去掉点按高亮与双击放大；不滚动的界面块上捏合也不缩放整页 */
+html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.top, .controls, .mapwrap { touch-action: none; }
 .hidden { display: none !important; }
 b { font-weight: 600; }
 
@@ -42,6 +45,7 @@ b { font-weight: 600; }
 .card .eco .cr { font-variant-numeric: tabular-nums; font-size: 15px; color: #ffd98a; display: inline-block; transform-origin: left center; }
 .card .eco .cr.bump { animation: bump 0.32s ease-out; }
 .card .eco .in { font-variant-numeric: tabular-nums; font-size: 11px; color: #8fd9a0; }
+.card .eco .in small { font-size: inherit; }
 .card .eco .pops { flex: 1; min-width: 0; overflow: hidden; }
 .card .eco .pops i { display: inline-block; white-space: nowrap; font-style: normal; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #ff8f7a; animation: pop 0.22s ease-out; transition: opacity 0.5s; pointer-events: none; }
 .card .eco .pops i.out { opacity: 0; }
@@ -89,6 +93,9 @@ b { font-weight: 600; }
 .btn.cam:not(.on) { color: #ffd27a; border-color: rgba(255, 210, 122, 0.4); }
 .clock { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; padding: 0 12px; min-width: 66px; text-align: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line); margin: 0 4px; }
 .clock.danger { color: #ff6a4a; }
+/* 触屏才有的按钮（替代 F / 0 键）与竖屏折行点 */
+.btn.touch, .controls .brk { display: none; }
+@media (pointer: coarse) { .btn.touch { display: inline-block; } }
 .help { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); font-size: 10.5px; color: var(--faint); letter-spacing: 0.04em; white-space: nowrap; pointer-events: none !important; text-shadow: 0 1px 4px #000; }
 
 /* 跟随面板 */
@@ -118,7 +125,7 @@ b { font-weight: 600; }
 .end td small { color: var(--faint); font-weight: 400; margin-left: 8px; }
 .end tr.win td { background: rgba(255, 255, 255, 0.04); }
 .end .ct { text-align: left; color: var(--faint); font-size: 10.5px; margin: 16px 0 4px; letter-spacing: 0.1em; }
-.end .chart { display: block; width: 100%; max-width: 560px; margin: 0 auto; }
+.end .chart { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
 .end .acts { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
 .btn.big { padding: 9px 20px; font-size: 13px; border-color: var(--line); color: var(--text); }
 .btn.primary { background: var(--c); color: #080b12; border-color: transparent; font-weight: 700; }
@@ -145,14 +152,90 @@ html[lang="en"] .card .row b small { font-size: 9.5px; font-weight: 500; color: 
   html[lang="en"] .card .eco .cr { font-size: 14px; }
 }
 
+/* 窄屏或矮屏（手机、竖放的平板）：收起次要信息，势力卡压成紧凑版，各块避开刘海与底部横条 */
 @media (max-width: 900px), (max-height: 560px) {
+  #hud {
+    --edge-l: max(6px, env(safe-area-inset-left)); --edge-r: max(6px, env(safe-area-inset-right));
+    --above-ctl: calc(var(--ctl-h, 44px) + max(6px, env(safe-area-inset-bottom)) + 8px);   /* 控制条上方 */
+  }
   .brand, .meta, .help, .card .mo, .feed { display: none; }
-  .top { top: 6px; left: 6px; right: 6px; }
-  .card { padding: 5px 8px 6px; }
+  .top { top: max(6px, env(safe-area-inset-top)); left: var(--edge-l); right: var(--edge-r); }
+  .cards { gap: 6px; }
+  .card { padding: 5px 8px 6px; container-type: inline-size; }
   .card .row b { font-size: 12px; }
-  .mapwrap { transform: scale(0.6); transform-origin: left bottom; left: 6px; bottom: 6px; }
-  .follow { bottom: 60px; right: 6px; width: 240px; }
-  .controls { bottom: 6px; }
+  .mapwrap { transform: scale(0.6); transform-origin: left bottom; left: var(--edge-l); bottom: var(--above-ctl); }
+  .follow { bottom: var(--above-ctl); right: var(--edge-r); width: min(240px, calc(100vw - 140px)); max-height: calc(100% - var(--top-h, 110px) - var(--above-ctl) - 12px); overflow-y: auto; touch-action: pan-y; }
+  .controls { bottom: max(6px, env(safe-area-inset-bottom)); max-width: calc(100vw - 12px); }
   .controls .btn:last-child { display: none; }
-  .banner { top: 104px; font-size: 15px; }
+  .btn.cam { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  .banner { top: calc(var(--top-h, 110px) + 14px); font-size: 15px; letter-spacing: 0.16em; white-space: normal; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+  .end .panel { padding: 18px 14px 20px; max-height: calc(100% - 24px); overflow-y: auto; touch-action: pan-y; }
+  .end .kicker { letter-spacing: 0.3em; }
+  .end h1 { font-size: 24px; }
+  .end table { font-size: 11px; }
+  .end th { font-size: 9.5px; padding: 4px 3px; }
+  .end td { padding: 5px 3px; }
+  .end .acts { flex-wrap: wrap; }
+
+  /* 紧凑势力卡：名字、母星血条、战力与舰船、资金、动向各占一行；设施、节点数与研发进度不显示 */
+  @container (max-width: 210px) {
+    #hud .card .bar { margin: 4px 0 5px; }
+    #hud .card .row { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0 10px; }
+    #hud .card .row span { flex-direction: row; align-items: baseline; gap: 3px; }
+    #hud .card .row span:nth-child(n+3), #hud .card .tech { display: none; }
+    #hud .card .row em, #hud .card .eco em { font-size: 9px; letter-spacing: 0.04em; }
+    #hud .card .eco { margin-top: 2px; padding-top: 0; border-top: 0; }
+    #hud .card .eco .cr { font-size: 13px; }
+    #hud .card .stance { margin-top: 2px; font-size: 10.5px; }
+  }
+  /* 更窄（一行三张）：全名换简称，花费跳字不放 */
+  @container (max-width: 150px) {
+    #hud .card .nm { font-size: 12px; }
+    #hud .card .nm .nf, #hud .card .eco .pops { display: none; }
+    #hud .card .nm .ns { display: inline; }
+    #hud .card .row { gap: 0 7px; }
+  }
+}
+
+/* 竖屏手机：势力卡四方以内排一行、五六方排两行，控制条铺满底边并折成两行 */
+@media (max-width: 600px) {
+  .cards { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+  .balance { width: 100%; }
+  .controls { left: var(--edge-l); right: var(--edge-r); transform: none; flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+  .controls .brk { display: block; flex-basis: 100%; height: 0; }
+  .controls .clock { border-right: 0; margin-right: 0; }   /* 折行后时钟是第一行最后一项 */
+}
+
+/* 手机（竖屏窄或横屏矮）：势力卡缩成迷你版，把画面让给战场——简称与科技等级、母星血条、战力、资金一行（存量 + 收入 + 花费跳字）；放得下时再加舰船数与标签 */
+@media (max-width: 600px), (max-height: 560px) {
+  .cards { gap: 4px; }
+  #hud .card { padding: 3px 6px 4px; border-radius: 5px; }
+  #hud .card .nm { font-size: 11.5px; letter-spacing: 0.02em; }
+  #hud .card .nm .nf, #hud .card .stance, #hud .card .tech { display: none; }
+  #hud .card .nm .ns { display: inline; }
+  #hud .card .nm .lv { margin-left: 4px; font-size: 8.5px; padding: 0 3px; }
+  #hud .card .bar { height: 3px; margin: 3px 0 2px; }
+  #hud .card .row { display: flex; flex-wrap: nowrap; gap: 0 8px; overflow: hidden; white-space: nowrap; }
+  #hud .card .row span { flex-direction: row; align-items: baseline; gap: 3px; }
+  #hud .card .row span:nth-child(n+2) { display: none; }
+  #hud .card .row em { font-size: 8.5px; letter-spacing: 0.02em; }
+  #hud .card .row b { font-size: 11.5px; }
+  /* 资金一行：金色存量、绿色收入，花费跳字紧跟其后，放不下的部分截掉 */
+  #hud .card .eco { margin-top: 1px; padding-top: 0; border-top: 0; gap: 4px; }
+  #hud .card .eco em { display: none; font-size: 8.5px; letter-spacing: 0.02em; }
+  #hud .card .eco .cr { font-size: 11.5px; }
+  #hud .card .eco .in { font-size: 9px; }
+  #hud .card .eco .in small { display: none; }
+  #hud .card .eco .pops { display: block; }
+  #hud .card .eco .pops i { font-size: 10px; }
+  #hud .card .eco .pops u { font-size: 9px; }
+  /* 卡片不够宽（竖屏一行三四张、横屏一行五六张）：存量后面只有一个位置，平时显示收入，有新花费时换成跳字，跳字淡出后收入回来 */
+  @container (max-width: 149.9px) { #hud .card .eco:has(.pops i:not(.out)) .in { display: none; } }
+  /* 卡片够宽（每行三张及以上宽度）：补上舰船数、「资金」标签与收入单位 */
+  @container (min-width: 96px) {
+    #hud .card .row span:nth-child(2) { display: flex; }
+    #hud .card .eco em, #hud .card .eco .in small { display: inline; }
+  }
+  .balance { height: 2px; }
+  .mid { gap: 4px; }
 }

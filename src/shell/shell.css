@@ -2,7 +2,7 @@
 #shell {
   --ink: #e9e4dc; --ink-dim: rgba(233, 228, 220, 0.5); --ink-faint: rgba(233, 228, 220, 0.34); --hair: rgba(233, 228, 220, 0.1);
   --ember: #ff8a4c;
-  --line-y: 64vh;   /* 烬线最高点，与 cover.js 的 LOOK.top 对应 */
+  --line-y: 64vh; --line-y: 64dvh;   /* 烬线最高点，与 cover.js 的 LOOK.top 对应；dvh 跟手机浏览器地址栏伸缩后的实际高度一致 */
   position: fixed; inset: 0; z-index: 10; background: #030408; color: var(--ink); color-scheme: dark;
   font: 400 12px/1.5 "Avenir Next", "Helvetica Neue", "Segoe UI", system-ui, sans-serif; transition: opacity 0.75s ease-in;
 }
@@ -29,10 +29,10 @@
 .sh-mark { position: absolute; left: 0; right: 0; top: calc(var(--line-y) - 22vh); margin: 0; text-align: center; font-size: clamp(15px, 1.7vw, 24px); font-weight: 300; letter-spacing: 1.1em; text-indent: 1.1em; white-space: nowrap; }
 .sh-nav { position: absolute; left: 0; right: 0; top: calc(var(--line-y) + 11vh); display: flex; justify-content: center; gap: clamp(28px, 5vw, 76px); }
 .sh-nav .sh-link:first-child { color: var(--ink); }
-.sh-sides { position: absolute; left: 0; right: 0; bottom: 5vh; text-align: center; font-size: 9.5px; letter-spacing: 0.3em; text-indent: 0.3em; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.sh-sides { position: absolute; left: 0; right: 0; bottom: max(5vh, env(safe-area-inset-bottom)); text-align: center; font-size: 9.5px; letter-spacing: 0.3em; text-indent: 0.3em; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 
 /* ── 清单页 ── */
-.sh-sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 56px)); max-height: calc(100vh - 32px); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(233, 228, 220, 0.22) transparent; animation: sh-in 0.4s ease-out both; }
+.sh-sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 56px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(233, 228, 220, 0.22) transparent; animation: sh-in 0.4s ease-out both; }
 .sh-sheet header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 30px; }
 .sh-sheet h2 { margin: 0; font-size: 13px; font-weight: 300; letter-spacing: 0.7em; text-transform: uppercase; }
 .sh-presets { display: flex; gap: 16px; }

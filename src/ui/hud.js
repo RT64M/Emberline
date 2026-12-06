@@ -38,6 +38,13 @@ export function createHud(root, cam, director, app) {
 
   const minimap = createMinimap(mapCanvas, cam, director, app);
 
+  // 顶栏与控制条的实际高度交给样式（窄屏时横幅、小地图、跟随面板据此避让）
+  const measure = () => {
+    root.style.setProperty('--top-h', top.offsetTop + top.offsetHeight + 'px');
+    root.style.setProperty('--ctl-h', controls.offsetHeight + 'px');
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ro.observe(top); ro.observe(controls); }
+
   // ── 控制条 ──
   const bPause = el('button', 'btn icon');
   bPause.onclick = () => app.togglePause();
@@ -51,9 +58,15 @@ export function createHud(root, cam, director, app) {
   bCam.onclick = () => (director.state.mode === 'auto' ? director.setManual() : director.setAuto());
   const bSound = el('button', 'btn');
   bSound.onclick = () => app.toggleSound();
+  // 触屏没有键盘：F（轮看旗舰）与 0（全局）各给一个按钮，只在触屏上显示
+  const bFlag = el('button', 'btn touch', T.touch.flagship);
+  bFlag.onclick = () => app.followFlagship();
+  const bAll = el('button', 'btn touch', T.touch.overview);
+  bAll.onclick = () => app.overview();
   const bNew = el('button', 'btn', T.newGame);
   bNew.onclick = () => app.restart(true);
-  controls.append(bPause, ...speedBtns, clock, bCam, bSound, bNew);
+  const brk = el('i', 'brk');   // 竖屏手机上控制条在这里折成两行
+  controls.append(bPause, ...speedBtns, clock, brk, bCam, bSound, bFlag, bAll, bNew);
 
   let world = null, cardEls = [], balEls = [], acc = 0, bannerT = 0, followKey = null, wRows = [];
 
@@ -63,7 +76,9 @@ export function createHud(root, cam, director, app) {
     balance.innerHTML = '';
     feed.innerHTML = '';
     end.classList.add('hidden');
-    cards.style.setProperty('--n', w.factions.length);
+    const n = w.factions.length;
+    cards.style.setProperty('--n', n);
+    cards.style.setProperty('--cols', n <= 4 ? n : 3);   // 竖屏手机：四方以内一行，五六方两行
     cardEls = w.factions.map((F) => {
       const c = el('div', 'card');
       c.style.setProperty('--c', F.color);
@@ -193,7 +208,7 @@ export function createHud(root, cam, director, app) {
       c.fa.innerHTML = F.facs.length + (F.buildMul > 1.001 ? ` <small>×${F.buildMul.toFixed(2)}</small>` : '');
       c.nd.textContent = F.nodes;
       c.cr.textContent = Math.floor(F.credits);
-      c.in.textContent = F.alive ? `+${F.income.toFixed(1)}${T.perSec}` : '';
+      c.in.innerHTML = F.alive ? `+${F.income.toFixed(1)}<small>${T.perSec}</small>` : '';   // 单位单独包一层，迷你卡窄时可以省掉
       if (!F.alive) c.stance.innerHTML = T.eliminated;
       else if (F.exile) c.stance.innerHTML = T.exile(Math.floor(F.exile.progress * 100), Math.max(0, Math.ceil(F.exile.until - world.time)));
       else if (F.ai.stance === 'attack' && F.ai.focus >= 0) c.stance.innerHTML = `${T.stance.attack} → ${tag(world.factions[F.ai.focus])}`;
@@ -283,7 +298,7 @@ export function createHud(root, cam, director, app) {
 
   function chart(cv) {
     const w = 560, h = 130, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    cv.width = w * dpr; cv.height = h * dpr;   // 显示尺寸交给样式：宽度随面板，等比缩放
     const g = cv.getContext('2d');
     g.scale(dpr, dpr);
     const tl = world.timeline;

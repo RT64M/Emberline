@@ -46,6 +46,8 @@ const app = {
     if (newSeed) this.seed = (Math.random() * 1e9) >>> 0;
     start();
   },
+  // 缩放到全局视野
+  overview() { director.setManual(); cam.fit(this.world.size); },
   // 依次跟随场上最值钱的几艘舰，优先正在交战的
   followFlagship() {
     const w = this.world;

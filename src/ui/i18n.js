@@ -19,6 +19,7 @@ const zh = {
   camHint: '返回导演镜头 (A)',
   shot: { fleet: '舰队调动', overview: '全局', finale: '终局', battle: '交战', hero: (name) => `特写 · ${name}` },
   sound: { on: '音效 开', off: '音效 关' },
+  touch: { flagship: '看旗舰', overview: '全局' },   // 触屏上替代 F / 0 键的按钮
   newGame: '新的一局 (N)', replay: '重放本局 (R)',
   structure: '设施',
   reinforce: { rule: '本局增援', note: '非最强方满足即来，每家一次', ready: '增援 待命', used: '增援 已到' },
@@ -78,6 +79,7 @@ const en = {
   camHint: 'Back to director (A)',
   shot: { fleet: 'Fleet movement', overview: 'Overview', finale: 'Endgame', battle: 'Battle', hero: (name) => `Close-up · ${name}` },
   sound: { on: 'Sound on', off: 'Sound off' },
+  touch: { flagship: 'Flagships', overview: 'Overview' },
   newGame: 'New match (N)', replay: 'Replay (R)',
   structure: 'Structure',
   reinforce: { rule: 'Reinforcements', note: 'Once per side · never to the strongest', ready: 'Aid ready', used: 'Aid arrived' },
