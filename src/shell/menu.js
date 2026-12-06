@@ -4,6 +4,7 @@ import { tr } from '../i18n/lang.js';
 import { S } from './text.js';
 import { SIDES, SPEEDS, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
 
+const REPO_URL = 'https://github.com/RT64M/Emberline';
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -83,6 +84,7 @@ export function createMenu(root, cfg, { onStart }) {
   guide.innerHTML = `<header><h2>${S.guide.title}</h2></header>
     <dl class="sh-keys">${S.guide.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <p class="sh-note">${S.guide.note}</p>
+    <p class="sh-src">${S.guide.source}<a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${REPO_URL.replace(/^https?:\/\//, '')}</a></p>
     <footer><button class="sh-link sh-back">${S.guide.back}</button></footer>`;
   guide.querySelector('.sh-back').onclick = () => show('home');
 
