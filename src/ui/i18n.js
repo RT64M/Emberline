@@ -17,7 +17,11 @@ const zh = {
   pause: '暂停', resume: '继续',
   cam: { auto: '导演镜头' },
   camHint: '返回导演镜头 (A)',
-  shot: { fleet: '舰队调动', overview: '全局', fronts: '多线交战', finale: '终局', battle: '交战', hero: (name) => `特写 · ${name}` },
+  shot: {
+    fleet: '舰队调动', overview: '全局', fronts: '多线交战', finale: '终局', battle: '交战',
+    clash: '主力会战', siege: '母星告急', fall: '母星陷落', exile: '复国之战', reinforce: '援军抵达',
+    hero: (name) => `特写 · ${name}`, debut: (name) => `旗舰登场 · ${name}`,
+  },
   sound: { on: '音效 开', off: '音效 关' },
   touch: { flagship: '看旗舰', overview: '全局' },   // 触屏上替代 F / 0 键的按钮
   newGame: '新的一局 (N)', replay: '重放本局 (R)',
@@ -77,7 +81,11 @@ const en = {
   pause: 'Pause', resume: 'Resume',
   cam: { auto: 'Director' },
   camHint: 'Back to director (A)',
-  shot: { fleet: 'Fleet movement', overview: 'Overview', fronts: 'Multiple fronts', finale: 'Endgame', battle: 'Battle', hero: (name) => `Close-up · ${name}` },
+  shot: {
+    fleet: 'Fleet movement', overview: 'Overview', fronts: 'Multiple fronts', finale: 'Endgame', battle: 'Battle',
+    clash: 'Major clash', siege: 'Homeworld siege', fall: 'Homeworld fall', exile: 'Reclamation', reinforce: 'Reinforcements',
+    hero: (name) => `Close-up · ${name}`, debut: (name) => `Debut · ${name}`,
+  },
   sound: { on: 'Sound on', off: 'Sound off' },
   touch: { flagship: 'Flagships', overview: 'Overview' },
   newGame: 'New match (N)', replay: 'Replay (R)',

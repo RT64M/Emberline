@@ -21,7 +21,7 @@ export const GENERATORS = {
     const spin = (period) => (TAU / rng.range(period[0], period[1])) * sign();
 
     // ── 先定排布，再由最小间距 D 推出各层半径 ──
-    const D = ob.nodeGap * 2 * captureRadius;
+    const D = (ob.nodeGapBySides?.[n] ?? ob.nodeGap) * 2 * captureRadius;
     // k 个成员等角度排在圆上、相邻两个正好相距 D 时的圆半径；也是一个多星系统向外占的范围
     const extent = (k) => (k > 1 ? D / (2 * Math.sin(Math.PI / k)) : 0);
     // 一圈上等角度放 count 个星系、相邻两个的成员之间至少隔 D，所需的最小半径

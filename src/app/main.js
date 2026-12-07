@@ -1,6 +1,7 @@
 // 入口：解析 URL、固定步长主循环、把模拟 / 渲染 / 界面接起来。
 import { FACTIONS, MAPS, applyOverrides } from '../data/index.js';
 import { createWorld, step, hashWorld } from '../sim/world.js';
+import { brainIds } from '../sim/ai/index.js';
 import { createCamera } from '../render/camera.js';
 import { createRenderer } from '../render/renderer.js';
 import { createEffects } from '../render/effects.js';
@@ -19,6 +20,12 @@ function parseFactions() {
   return Array.from({ length: n }, (_, i) => all[i % all.length]);
 }
 
+// ?ai=mybot,default：按势力顺序指定 AI（sim/ai/brains 里的名字），不认识的或空着的用 default
+function parseBrains() {
+  const known = new Set(brainIds());
+  return (params.get('ai') || '').split(',').map((s) => s.trim()).map((s) => (known.has(s) ? s : 'default'));
+}
+
 // ?data={"balance":{...}} 可在不改代码的情况下覆盖任意数据表
 if (params.get('data')) { try { applyOverrides(JSON.parse(params.get('data'))); } catch (e) { console.warn('data 参数无效', e); } }
 
@@ -35,6 +42,7 @@ const app = {
   speed: [0.5, 1, 2, 4, 8].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
   paused: false, soundOn: audio.on,
   factions: parseFactions(),
+  brains: parseBrains(),
   map: MAPS[params.get('map')] ? params.get('map') : 'ring',
   seed: params.get('seed') ? parseInt(params.get('seed'), 10) >>> 0 : (Math.random() * 1e9) >>> 0,
   endShown: false, flagIdx: 0,
@@ -59,7 +67,7 @@ const app = {
 const hud = createHud(document.getElementById('hud'), cam, director, app);
 
 function start() {
-  app.world = createWorld({ seed: app.seed, factions: app.factions, map: app.map });
+  app.world = createWorld({ seed: app.seed, factions: app.factions, map: app.map, ai: app.brains });
   app.endShown = false;
   app.paused = false;
   effects.clear();

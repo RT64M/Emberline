@@ -3,7 +3,7 @@ import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYP
 import { createRng } from './rng.js';
 import { Grid } from './spatial.js';
 import { GENERATORS } from './mapgen.js';
-import { createUnit, createSquad, joinSquad } from './entities.js';
+import { createUnit, createSquad, joinSquad, buildFacility } from './entities.js';
 import { economy } from './systems/economy.js';
 import { movement } from './systems/movement.js';
 import { weapons } from './systems/weapons.js';
@@ -17,9 +17,7 @@ import { platforms } from './systems/platforms.js';
 import { exile } from './systems/exile.js';
 import { upkeep } from './systems/damage.js';
 import { victory } from './systems/victory.js';
-import { strategic, buildFacility } from './ai/strategic.js';
-import { squads } from './ai/squad.js';
-import { ships } from './ai/ship.js';
+import { strategic, squads, ships, resolveBrains } from './ai/index.js';
 
 // 给参战各方定名字和颜色，保证一局之内都不重复：同一势力出现多次时，每家名字后面加编号（I、II…），
 // 颜色第一家用本色，其余依次取还没人用的备用色。名字是 { zh, en } 这样的多语言文字，这里只加后缀、不读内容。
@@ -39,7 +37,8 @@ function identities(ids) {
   });
 }
 
-export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ring' } = {}) {
+// ai：与 factions 同序的 AI 名字（见 ai/brains/index.js），缺省全用 default。
+export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ring', ai = null } = {}) {
   if (factions.length < 2) throw new Error('至少需要两个势力');
   const mapDef = MAPS[map];
   if (!mapDef) throw new Error(`未知地图：${map}`);
@@ -66,11 +65,12 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
   world.bodies = [...m.pivots, ...m.homes, ...world.nodes, ...m.asteroids];
 
   const who = identities(factions);
+  const brains = resolveBrains(ai, factions.length);
   factions.forEach((id, idx) => {
     const def = FACTIONS[id];
     const h = m.homes[idx];
     const F = {
-      idx, id, def, ...who[idx], alive: true, diedAt: 0, killedBy: -1,
+      idx, id, def, ...who[idx], brain: brains[idx], alive: true, diedAt: 0, killedBy: -1,
       credits: cfg.economy.startCredits, income: 0, nodes: 0, buildMul: 1,
       home: null, body: h, homeAng: h.ang, rally: h.rally,
       facs: [], facSlots: [], platforms: [], reserve: null,
@@ -85,11 +85,16 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
     F.home = createUnit(world, def.home, idx, h.x, h.y, h.ang + Math.PI);
     F.reserve = createSquad(world, idx, 'reserve', h.rally.x, h.rally.y);
     for (let k = 0; k < def.facilities; k++) buildFacility(world, F, Math.round((k * mapDef.facilitySlots) / def.facilities), true);
+    // 各局型首波保持相近的相邻间距；大图不再让初始舰队先横穿整片无人区。
+    const dc = cfg.deployment, radius = Math.hypot(h.x - m.cx, h.y - m.cy);
+    const forward = Math.max(0, radius - dc.frontGap / (2 * Math.sin(Math.PI / factions.length)));
+    const angle = h.ang + Math.PI, fx = h.x + Math.cos(angle) * forward, fy = h.y + Math.sin(angle) * forward;
+    const countAll = def.starter.reduce((n, [, count]) => n + count, 0);
     let i = 0;
     for (const [hull, count] of def.starter) {
       for (let c = 0; c < count; c++, i++) {
-        const a = h.ang + Math.PI + (i - 3) * 0.16;
-        const u = createUnit(world, hull, idx, h.x + Math.cos(a) * 330, h.y + Math.sin(a) * 330, h.ang + Math.PI);
+        const side = (i - (countAll - 1) / 2) * dc.spread;
+        const u = createUnit(world, hull, idx, fx - Math.sin(angle) * side, fy + Math.cos(angle) * side, angle);
         joinSquad(u, F.reserve);
       }
     }

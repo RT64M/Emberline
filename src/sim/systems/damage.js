@@ -3,6 +3,16 @@ import { createUnit, joinSquad } from '../entities.js';
 
 export function applyDamage(world, t, dmg, w, attacker) {
   if (!t.alive || dmg <= 0) return;
+  if (attacker && !attacker.isStructure && attacker.f !== t.f) {
+    const ec = world.cfg.damage.engagement;
+    const k = Math.max(0, Math.min(1, (world.time - ec.from) / (ec.fullAt - ec.from)));
+    dmg *= 1 + k * (ec.multiplier - 1);
+  }
+  if (t.isHome && attacker && !attacker.isStructure && attacker.f !== t.f) {
+    const sc = world.cfg.damage.siege;
+    const k = Math.max(0, Math.min(1, (world.time - sc.from) / (sc.fullAt - sc.from)));
+    dmg *= 1 + k * (sc.multiplier - 1);
+  }
   if (t.wardUntil > world.time) dmg *= 1 - t.ward;   // 防御节点的护卫场
   t.lastHit = world.time;
   const F = world.factions[t.f];

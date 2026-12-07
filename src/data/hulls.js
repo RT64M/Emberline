@@ -1,7 +1,7 @@
 // 舰体注册表。
 // tier：档位（small / medium / large / capital / flagship，见 data/tiers.js）；战斗体型 cls 与 flagship 由档位推出（data/index.js），不在这里写。
 // hangar：{ hull, cap, interval, alt } 持续放出舰载机；alt：{ hull, chance } 每次放飞有 chance 的概率换成另一种（机库越大概率越高）；spill：{ hull, count } 在战斗中被击毁时一次放出的舰载机。
-// behavior：机动风格，对应 sim/ai/ship.js 的 BEHAVIORS 表。
+// behavior：机动风格，对应 sim/ai/brains/default/ship.js 的 BEHAVIORS 表。
 // hunt：单舰自主找对手时的目标等级优先级。
 // counters：排产用，表示这种舰对各等级敌人的克制程度。
 // 研发按档位整档进行，费用见 data/factions.js 的 research；limit：同时在场（含在建）的数量上限（旗舰为 1）。
@@ -18,7 +18,7 @@ export const HULLS = {
   },
   // 厚甲护卫多撑一轮才能让高射火力压住蜂群，而不是让主炮也克小艇。
   helios_frigate: {
-    name: { zh: '护卫舰', en: 'Frigate' }, tier: 'medium', cost: 66, build: 13, hp: 450, armor: 6, speed: 122, accel: 110, turn: 1.3, radius: 16,
+    name: { zh: '护卫舰', en: 'Frigate' }, tier: 'medium', cost: 66, build: 13, hp: 400, armor: 6, speed: 122, accel: 110, turn: 1.3, radius: 16,
     shape: 'frigate', behavior: 'orbit', prefRange: 420, hunt: ['S', 'M', 'L', 'X'], counters: { S: 1.5, M: 0.5, L: 0.1 },
     mounts: [m('autocannon', 0.5, 0), m('autocannon', -0.4, 0), m('flak', 0, 0.5), m('flak', 0, -0.5)],
   },
@@ -67,8 +67,8 @@ export const HULLS = {
   veil_brood: {
     name: { zh: '巢母', en: 'Broodmother' }, tier: 'large', cost: 250, build: 30, hp: 1650, armor: 6, shield: 220, speed: 66, accel: 36, turn: 0.45, radius: 36,
     shape: 'brood', behavior: 'kite', prefRange: 880, hunt: ['X', 'L', 'M', 'S'], counters: { S: 0.8, M: 0.8, L: 0.9 },
-    // 蜂群唯一的远程火力：四门孢子臼炮在后排轰设施和大舰。只带一个小机库放几只蜂护身，成规模放蜂仍是裂巢巨兽的事
-    hangar: { hull: 'veil_drone', cap: 4, interval: 3, alt: { hull: 'veil_stinger', chance: 0.12 } },
+    // 蜂群唯一的远程火力：四门孢子臼炮在后排轰设施和大舰。小机库派出少量蜂翼截击，成规模放蜂仍是裂巢巨兽的事
+    hangar: { hull: 'veil_drone', cap: 4, interval: 3, alt: { hull: 'veil_stinger', chance: 0.25 } },
     mounts: [m('spit', 0.6, 0.25), m('spit', 0.6, -0.25), m('spit', -0.1, 0.35), m('spit', -0.1, -0.35), m('spore_pd', 0.2, 0.6), m('spore_pd', 0.2, -0.6), m('spore_pd', -0.7, 0)],
   },
 
@@ -78,7 +78,7 @@ export const HULLS = {
   veil_behemoth: {
     name: { zh: '裂巢巨兽', en: 'Hive Behemoth' }, tier: 'capital', cost: 420, build: 42, hp: 2600, armor: 4, shield: 250, speed: 70, accel: 38, turn: 0.45, radius: 44,
     shape: 'behemoth', behavior: 'kite', prefRange: 700, hunt: ['X', 'L', 'M', 'S'], counters: { S: 0.9, M: 0.8, L: 0.7 },
-    hangar: { hull: 'veil_drone', cap: 12, interval: 1.6, alt: { hull: 'veil_stinger', chance: 0.22 } },
+    hangar: { hull: 'veil_drone', cap: 12, interval: 1.6, alt: { hull: 'veil_stinger', chance: 0.35 } },
     spill: { hull: 'veil_drone', count: 14 },
     mounts: [m('spit', 0.6, 0), m('lash', 0.3, 0, 0, 1.4), m('spore_pd', 0, 0.5), m('spore_pd', 0, -0.5), m('spore_pd', -0.7, 0)],
   },
@@ -87,8 +87,8 @@ export const HULLS = {
   veil_flagship: {
     name: { zh: '蜂后', en: 'Hive Queen' }, tier: 'flagship', cost: 880, build: 64, hp: 4900, armor: 8, shield: 850, speed: 54, accel: 28, turn: 0.34, radius: 56, limit: 1,
     shape: 'queen', behavior: 'kite', prefRange: 860, hunt: ['L', 'X', 'M', 'S'], counters: { S: 0.6, M: 1.0, L: 1.5 },
-    // 最大的机库：以工蜂为主，轰炸机的比例最高（平均仍有五六架，与原先纯轰炸机的六架相当）
-    hangar: { hull: 'veil_drone', cap: 14, interval: 1.8, alt: { hull: 'veil_stinger', chance: 0.4 } },
+    // 最大的机库：以工蜂为主，轰炸机的比例最高（平均约六架，与原先纯轰炸机的六架相当）
+    hangar: { hull: 'veil_drone', cap: 14, interval: 1.8, alt: { hull: 'veil_stinger', chance: 0.45 } },
     mounts: [m('devour_beam', 0.7, 0, 0, 1.2), m('spit', 0.1, 0.4), m('spit', 0.1, -0.4), m('sting', 0.5, 0.4), m('sting', 0.5, -0.4),
       m('spore_pd', -0.2, 0.55), m('spore_pd', -0.2, -0.55), m('spore_pd', -0.75, 0.2), m('spore_pd', -0.75, -0.2)],
   },

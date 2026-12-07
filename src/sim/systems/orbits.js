@@ -1,6 +1,6 @@
 // 公转：推进所有轨道体，再把钉在它们上面的东西（母星、设施、节点建筑、集结点）带过去。
 import { place } from '../mapgen.js';
-import { facilitySlotPos } from '../ai/strategic.js';
+import { facilitySlotPos } from '../entities.js';
 
 // 固定建筑被轨道带着走时也记下速度，这样炮弹的提前量照样算得准
 function pin(u, x, y, dt) {

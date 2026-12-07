@@ -1,6 +1,6 @@
 // 防御平台：母星出资建造，从母星飞向指定轨道上的空位，到位后锚定——此后不能再移动，只随轨道转动。
 // 轨道有两种：母星外圈，或己方节点外圈。飞往节点的路更长，途中没有锚定、也没有护航，可能被敌人拦截击毁。
-// 建不建、建哪一级、送去哪里由势力层 AI 决定（ai/strategic.js 的 fortify），这里只管部署、飞行与锚定。
+// 建不建、建哪一级、送去哪里由势力层 AI 决定（默认 AI 在 ai/brains/default/economy.js 的 fortify），这里只管部署、飞行与锚定。
 import { createUnit } from '../entities.js';
 
 const TAU = Math.PI * 2;

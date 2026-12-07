@@ -31,12 +31,12 @@ export const FACTIONS = {
       behaviorMap: { line: 'phalanx', orbit: 'escort' },
       // 单挑的战列舰遇到贴近艇群时用副炮距离站位，旗舰仍留在长程主炮线上。
       duelScreenGuns: { reachFrac: 0.94 },
-      foothold: { share: 0.72, nearBias: 950, claimBonus: 1.65 },
+      foothold: { share: 0.62, nearBias: 950, claimBonus: 1.35 },
       embargo: { reach: 3500, margin: 2, minRatio: 0.65, priority: 1.8 },
       lineEscort: { missileThreat: 0.35, share: 0.55, screenFrac: 0.28, launchFrac: 0.77 },
       expandGoal: { count: 3, after: 120, hold: 0.35, reserve: 1.08 },
-      vanguard: { waveFrac: 0.42, multiCount: 2, nodeBonus: 2.35, fleetMul: 0.55, homeMul: 0.55, maxShare: 0.32, lineHomeBonus: 1.25, lineFleetBonus: 1.2 },
-      defenseGuard: { senseRadius: 1950, threatScale: 1.25, homeGuardScale: 0.7, abortFinishHomeHp: 0.85, abortFinishThreat: 1.4 },
+      vanguard: { waveFrac: 0.42, multiCount: 2, nodeBonus: 2.35, multiNodeBonus: 3.0, multiFacMul: 1.2, fleetMul: 0.55, homeMul: 0.55, maxShare: 0.32, lineHomeBonus: 1.25, lineFleetBonus: 1.2 },
+      defenseGuard: { senseRadius: 1950, threatScale: 1.25, homeGuardScale: 0.7, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4 },
     },
   },
   veil: {
@@ -55,16 +55,16 @@ export const FACTIONS = {
       hullWeight: { veil_drone: 1.1, veil_stinger: 1.8, veil_ravager: 1.65, veil_brood: 0.95, veil_behemoth: 1.15 },
       pdAdapt: { missileThreshold: 0.35, minPd: 1, rangeMatchFrac: 0.9, escortPdBonus: 1.6, longCapBonus: 1.1, shortCapPenalty: 0.4 },
       behaviorMap: { orbit: 'pounce', strafe: 'bombrun', kite: 'broodmother' },
-      // 放飞的工蜂和刺蜂是母舰护翼；离队过远时先回母舰，不把补员变成脱离主队的追击舰。
+      // 放飞的工蜂和刺蜂先离开护卫圈主动截击；追远后仍回母舰，避免无限追逐。
       // 越出 returnRadius 才回航、回到 rejoinRadius 以内才放开（中间是缓冲带，免得在圈边来回拉扯）；
       // 交战时的机动落点收在母舰 leash 以内；够不着目标或没有目标时在母舰 guardRadius 处盘旋护卫。
-      hangarEscort: { returnRadius: 560, rejoinRadius: 380, leash: 480, guardRadius: 240 },
+      hangarEscort: { returnRadius: 2800, rejoinRadius: 1700, leash: 2400, guardRadius: 240, followSpeed: 1.2, followLead: 0.6, sensorPad: 130 },
       finaleSwarm: { supportReach: 2600, supportBias: 1.8 },  // 多方决战让轻队与就近主力围同一支敌军，用数量而不是单舰硬拼。
       raidEconomy: { busy: 0.75, frontDock: 1.1, duplicate: 0.42, minCoverage: 0.8 },
       keepLines: { alertPatience: 0.8, interval: 3 },
       expandGoal: { count: 8, after: 140, hold: 0.15, reserve: 1.05 },
-      vanguard: { waveFrac: 0.48, multiCount: 2, nodeBonus: 1.55, facMul: 1.6, fleetMul: 1.05, homeMul: 1.0, maxShare: 0.7, lineHomeBonus: 1.25, lineFleetBonus: 1.15 },
-      defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.85, abortFinishThreat: 1.4, siegeStock: 9 },
+      vanguard: { waveFrac: 0.48, multiCount: 2, nodeBonus: 1.55, facMul: 1.6, multiNodeBonus: 2.2, multiFacMul: 1.2, fleetMul: 1.05, homeMul: 1.0, maxShare: 0.55, lineHomeBonus: 1.25, lineFleetBonus: 1.15 },
+      defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4, siegeStock: 9 },
     },
   },
   lumen: {
@@ -90,7 +90,7 @@ export const FACTIONS = {
       shieldTactics: { startFrac: 0.16, readyFrac: 0.55, maxTime: 10, cooldown: 8, abortUnderFire: 4.5, hitGrace: 2.2, behindSquad: 280 },
       expandGoal: { count: 2, after: 110, hold: 0.45, reserve: 1.05 },
       vanguard: { waveFrac: 0.48, nodeBonus: 2.2, fleetMul: 0.7, homeMul: 0.65, maxShare: 0.3, lineHomeBonus: 1.2, lineFleetBonus: 1.15 },
-      defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.85, abortFinishThreat: 1.4 },
+      defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4 },
     },
   },
   ash: {
@@ -101,7 +101,7 @@ export const FACTIONS = {
     // 灰烬通常在慢筹款时就被封锁；降低前两档筹款门槛，让巡洋舰能在决战前上场。
     research: { medium: [70, 29], large: [115, 60], capital: [235, 59], flagship: [520, 86] },
     doctrine: {
-      waveValue: 420, waveGrowth: 85, maxStrikes: 2, multiExtraStrikes: 1,
+      waveValue: 420, waveGrowth: 85, maxStrikes: 2, multiExtraStrikes: 0,   // 多方局里灰烬以远射高交换比滚雪球，不再额外多开一路攻击
       bias: { home: 1.2, facility: 1.25, node: 1.55, fleet: 1.15 },
       caution: 1.05, breakAt: 0.32,
       techBias: 0.72,
@@ -111,10 +111,10 @@ export const FACTIONS = {
       keepLines: { alertPatience: 1.0, interval: 4 },
       mobileFactory: { advanceMul: 0.45, dangerRadius: 1500, minHp: 0.85, hitCooldown: 18, minStrengthRatio: 0.95, rearDist: 320 },
       expandGoal: { count: 3, after: 110, hold: 0.35, reserve: 1.08 },
-      vanguard: { waveFrac: 0.42, multiCount: 2, nodeBonus: 2.35, fleetMul: 0.55, homeMul: 0.55, maxShare: 0.3, lineHomeBonus: 1.25, lineFleetBonus: 1.15 },
+      vanguard: { waveFrac: 0.42, multiCount: 1, nodeBonus: 2.35, fleetMul: 0.55, homeMul: 0.55, maxShare: 0.3, lineHomeBonus: 1.25, lineFleetBonus: 1.15 },
       defenseGuard: {
         senseRadius: 1950, threatScale: 1.25, homeGuardScale: 0.7,
-        abortFinishHomeHp: 0.85, abortFinishThreat: 1.4,
+        abortFinishHomeHp: 0.4, abortFinishThreat: 1.4,
       },
     },
   },

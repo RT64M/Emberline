@@ -7,7 +7,13 @@ const EVERY = 10;   // 每多少步结算一次
 
 export function canExile(world, F) {
   if (world.finale) return false;   // 终局决战里母星陷落就是出局，不再有复国
-  return F.killedBy >= 0 && F.revivals < world.cfg.exile.maxRevivals && F.ships > 0;
+  return F.killedBy >= 0 && F.revivals < maxRevivals(world) && F.ships > 0;
+}
+
+// 大阵容里每次复国都把淘汰链再拖一截，可按参战方数单独设上限。
+export function maxRevivals(world) {
+  const xc = world.cfg.exile;
+  return xc.maxRevivalsBySides?.[world.factions.length] ?? xc.maxRevivals;
 }
 
 export function beginExile(world, F) {

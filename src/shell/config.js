@@ -1,12 +1,12 @@
 // 对局配置：菜单里选的东西 ⇄ 地址栏参数 ⇄ 上次的选择。
-// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / data），这里只负责生成，不负责解析。
+// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / data / ai），这里只负责生成，不负责解析。
 // 另有 lang（界面语言，i18n/lang.js 解析）：不算对局参数，单独带它仍然先进封面；改写地址时原样带上。
 import { FACTIONS, MAPS } from '../data/index.js';
 import { FORCED } from '../i18n/lang.js';
 
 export const SIDES = { min: 2, max: 6 };          // 一局的势力数量
 export const SPEEDS = [0.5, 1, 2, 4, 8];          // 与 main.js 的 app.speeds 一致
-const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'data'];
+const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'data', 'ai'];
 const STORE_KEY = 'emberline.menu';
 
 export const factionIds = () => Object.keys(FACTIONS);

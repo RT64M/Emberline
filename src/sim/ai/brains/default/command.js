@@ -1,324 +1,38 @@
-// 势力层：评估局势、排产、重建与扩建、给编队下命令。
-// 对所有敌人统一打分，不假设只有一个对手——趁虚而入、先打弱者、两线受敌都从打分里自然出现。
-import { TIERS, UNIT_DEFS, WEAPONS } from '../../data/index.js';
-import { createUnit, createSquad, joinSquad } from '../entities.js';
-import { clamp, TAU } from '../math.js';
-import { interceptOrbit, orbitAt } from './squad.js';
-import { bestPlatform, freePlatformSlot, deployPlatform } from '../systems/platforms.js';
-
-// ── 评估 ──────────────────────────────────────────────
-
-// 某点周围对 f 有敌意的战力（含建筑的折算火力）
-export function hostileStrength(world, x, y, r, f, owner = -1, crossfire = 1) {
-  const us = world.grid.query(x, y, r, world.scratch);
-  const ac = world.cfg.ai;
-  let s = 0;
-  for (const u of us) {
-    if (!u.alive || u.f === f) continue;
-    const dx = u.x - x, dy = u.y - y;
-    if (dx * dx + dy * dy > r * r) continue;
-    const power = u.isHome ? ac.homeGuardValue : u.isStructure ? 30 : u.value * (u.hp / u.maxHp);
-    s += u.f === owner ? power : power * crossfire;
-  }
-  return s;
-}
-
-function assess(world, F) {
-  const ac = world.cfg.ai, ai = F.ai, dg = F.def.doctrine.defenseGuard;
-  const fragile = dg?.fragileHp && F.home.hp < F.home.maxHp * dg.fragileHp;
-  const hr = (dg?.senseRadius ?? ac.homeRadius) * (fragile ? dg.fragileSenseMul : 1);
-  const hr2 = hr * hr;
-  let threat = 0, homeStr = 0;
-  const by = world.factions.map(() => 0);
-  const tx = by.slice(), ty = by.slice();
-  const share = { S: 0, M: 0, L: 0 };
-  let total = 0, missileVal = 0, rangeSum = 0;
-  for (const u of world.units) {
-    if (!u.alive || u.isStructure) continue;
-    const v = u.value * (u.hp / u.maxHp);
-    const dx = u.x - F.home.x, dy = u.y - F.home.y;
-    let near = dx * dx + dy * dy < hr2;
-    if (u.f === F.idx) { if (near) homeStr += v; continue; }
-    if (!world.factions[u.f].alive) continue;
-    share[u.cls] += u.value;
-    total += u.value;
-    // 统计敌军导弹占比与主炮最大射程，供防空/射程自适应排产参考
-    let hasMissile = false, maxR = 0;
-    for (const m of u.mounts) {
-      if (m.w.kind === 'missile') hasMissile = true;
-      if (m.w.kind !== 'pd' && m.w.range > maxR) maxR = m.w.range;
-    }
-    if (hasMissile) missileVal += u.value;
-    rangeSum += maxR * u.value;
-    if (!near) {
-      for (const fac of F.facs) {
-        if (fac.def.nodeStructure) continue;   // 前沿船台丢了就丢了，不为它全军回防
-        const ex = u.x - fac.x, ey = u.y - fac.y;
-        if (ex * ex + ey * ey < 800 * 800) { near = true; break; }
-      }
-    }
-    if (near) { const wv = v + 6; threat += wv; tx[u.f] += u.x * wv; ty[u.f] += u.y * wv; by[u.f] += wv; }
-  }
-  ai.threat = threat;
-  ai.threatBy = threat > 0 ? by.indexOf(Math.max(...by)) : -1;
-  if (ai.threatBy >= 0) {
-    // 两面受敌时，防守目标放在实际来敌上，而不是两路之间的空地。
-    ai.threatX = tx[ai.threatBy] / by[ai.threatBy];
-    ai.threatY = ty[ai.threatBy] / by[ai.threatBy];
-  }
-  ai.homeStr = homeStr;
-  for (const c of 'SML') share[c] = total > 0 ? share[c] / total : 1 / 3;
-  ai.enemyShare = share;
-  ai.enemyMissileShare = total > 0 ? missileVal / total : 0;
-  ai.enemyRange = total > 0 ? rangeSum / total : 700;
-}
-
-// ── 排产 ──────────────────────────────────────────────
-
-// 某舰种在场与在建的数量（旗舰这类有数量上限的要用）
-function fielded(world, F, id) {
-  let n = 0;
-  for (const u of world.units) if (u.alive && u.f === F.idx && u.defId === id) n++;
-  for (const fac of F.facs) for (const s of fac.prod.slots) if (s.hull === id) n++;
-  if (F.ai.want === id) n++;
-  return n;
-}
-
-function introducingTier(F) {
-  const tier = TIERS[F.tech.level - 1];
-  return tier?.cls === 'L' && tier.id !== F.ai.orderedTier ? tier?.id : null;
-}
-
-function pickHull(world, F, budget = Infinity) {
-  const pc = world.cfg.production, doc = F.def.doctrine;
-  const firstTier = F.ai.threat <= 0 ? introducingTier(F) : null;
-  const share = F.ai.enemyShare;
-  const own = {};
-  let ownTotal = 0;
-  for (const u of world.units) if (u.alive && u.f === F.idx && !u.isStructure) { own[u.defId] = (own[u.defId] || 0) + u.value; ownTotal += u.value; }
-  let sum = 0;
-  const opts = [];
-  for (const [id, base] of F.def.roster) {
-    const h = UNIT_DEFS[id];
-    // 没研发出来的造不了；旗舰与重装战列舰派系的主力舰值得多攒一会儿钱（家门口挨打时不攒大船）
-    const patience = h.flagship ? (doc.keepLines && F.ai.threat > 0 ? doc.keepLines.alertPatience : pc.flagshipPatience)
-      : h.cls === 'L' && doc.capitalPatience && F.ai.threat <= 0 ? doc.capitalPatience : 1;
-    const debut = h.tier === firstTier;
-    const window = debut ? Math.max(patience, pc.firstTier.patience) : patience;
-    if (!F.tech.known[h.tier] || h.cost > budget || h.cost > F.credits + F.income * pc.lookahead * window) continue;
-    if (h.limit && fielded(world, F, id) >= h.limit) continue;
-    const counter = share.S * h.counters.S + share.M * h.counters.M + share.L * h.counters.L;
-    const have = ownTotal > 0 ? (own[id] || 0) / ownTotal : 0;
-    // 越克制当前敌人越想造；已经占比很高的舰种降权，保持混编
-    let preference = (doc.hullWeight?.[id] ?? 1) * (debut ? pc.firstTier.weight : 1);
-    const pa = doc.pdAdapt;
-    if (pa) {
-      // 战场侦测自适应：敌方导弹占比高且射程长时，增产多近防护航舰与远程战列舰，压低易挨鱼雷的短程主力舰
-      let pdCount = 0;
-      for (const m of h.mounts) if (WEAPONS[m.w]?.kind === 'pd') pdCount++;
-      if (F.ai.enemyMissileShare >= pa.missileThreshold) {
-        if (pdCount >= (pa.minPd ?? 2) && h.cls !== 'L') preference *= pa.escortPdBonus;
-        if (h.cls === 'L' && !h.flagship) {
-          preference *= h.prefRange >= F.ai.enemyRange * pa.rangeMatchFrac ? pa.longCapBonus : pa.shortCapPenalty;
-        }
-      }
-    }
-    const convoy = doc.convoy;
-    if (convoy && world.time >= world.cfg.ai.openingRaid && F.ai.enemyMissileShare >= convoy.missileShare &&
-        h.cls === 'M' && h.mounts.some((m) => WEAPONS[m.w]?.kind === 'pd')) {
-      // 短射程光束舰遇到导弹封锁时，需要先补能跟随主力前推的点防舰。
-      preference *= convoy.escortWeight;
-    }
-    const wgt = (base * preference * (0.4 + 1.6 * counter)) / (1 + 2.5 * have);
-    opts.push(id, wgt);
-    sum += wgt;
-  }
-  if (!opts.length) return null;
-  let r = world.rng.next() * sum;
-  for (let i = 0; i < opts.length; i += 2) { r -= opts[i + 1]; if (r <= 0) return opts[i]; }
-  return opts[opts.length - 2];
-}
-
-// 自家轨道上的设施数；占来的节点船台不计入，免得影响重建与扩建判断
-function homeFacs(F) {
-  let n = 0;
-  for (const f of F.facs) if (!f.def.nodeStructure) n++;
-  return n;
-}
-
-function produce(world, F) {
-  const facCost = UNIT_DEFS[F.def.facility].cost;
-  const eg = F.def.doctrine.expandGoal;
-  const nHome = homeFacs(F);
-  const targetFacs = eg ? (eg.lateCount && world.time >= eg.lateAfter ? eg.lateCount : eg.count) : 0;
-  // 设施不足时留出一半重建款；配置了主动扩建目标的势力在安全期也预留扩建款，避免产能长期落后
-  const wantExpand = eg && nHome < targetFacs && world.time >= eg.after && F.ai.threat <= 0 &&
-    !F.facs.some((f) => f.building && !f.def.nodeStructure);
-  const hold = nHome < F.def.facilities ? facCost * world.cfg.ai.invest.rebuildHold
-    : wantExpand ? facCost * eg.hold : 0;
-  for (const fac of F.facs) {
-    if (fac.building) continue;
-    for (const s of fac.prod.slots) {
-      if (s.hull) continue;
-      if (!F.ai.want) F.ai.want = pickHull(world, F);
-      if (!F.ai.want) return;
-      let id = F.ai.want;
-      let cost = UNIT_DEFS[id].cost;
-      const convoy = F.def.doctrine.convoy;
-      if (convoy && F.ai.threat > 0 && F.ai.enemyMissileShare >= convoy.missileShare &&
-          F.credits < cost + hold && UNIT_DEFS[id].cls === 'L') {
-        // 工厂挨打时大型订单可改期，先把已经攒得起的拦截兵送上场。
-        const substitute = pickHull(world, F, F.credits - hold);
-        if (substitute) { id = substitute; cost = UNIT_DEFS[id].cost; }
-      }
-      const keep = F.def.doctrine.keepLines;
-      const firstOrder = UNIT_DEFS[id].tier === introducingTier(F);
-      // 太平时让新档首单攒足资金；否则廉价补单会把同一笔钱反复花掉。被围时照常先补当前兵力。
-      if (keep && F.credits < cost + hold && (F.ai.threat > 0 || (!firstOrder && !UNIT_DEFS[id].flagship)) &&
-          world.time - (F.ai.lastBridge ?? -Infinity) >= keep.interval) {
-        // 蜂巢多而便宜：一笔尚未凑足的订单不该让所有槽位一起停工。
-        const substitute = pickHull(world, F, F.credits - hold);
-        if (substitute) { id = substitute; cost = UNIT_DEFS[id].cost; F.ai.lastBridge = world.time; }
-      }
-      if (F.credits < cost + hold) return;
-      F.credits -= cost;
-      world.events.push({ t: 'spend', f: F.idx, amount: cost, what: UNIT_DEFS[id].name });   // 只给界面看，不影响模拟
-      s.hull = id;
-      s.progress = 0;
-      if (UNIT_DEFS[id].tier === introducingTier(F)) F.ai.orderedTier = UNIT_DEFS[id].tier;
-      if (!keep || id === F.ai.want || F.ai.threat > 0) F.ai.want = null;
-    }
-  }
-}
-
-export function facilitySlotPos(world, F, k, out) {
-  const md = world.mapDef;
-  const a = F.homeAng + Math.PI + ((k + 0.5) / md.facilitySlots) * TAU;
-  out.x = F.home.x + Math.cos(a) * md.facilityOrbit;
-  out.y = F.home.y + Math.sin(a) * md.facilityOrbit;
-  out.a = a;
-  return out;
-}
-
-export function buildFacility(world, F, k, instant) {
-  const p = facilitySlotPos(world, F, k, {});
-  const u = createUnit(world, F.def.facility, F.idx, p.x, p.y, p.a);
-  u.slot = k;
-  F.facSlots[k] = u;
-  F.facs.push(u);
-  if (!instant) {
-    u.building = { t: 0, total: u.def.build };
-    u.hp = u.maxHp * 0.2;
-    u.shield = 0;
-    world.events.push({ t: 'facility', u });
-  }
-  return u;
-}
-
-function expand(world, F) {
-  const def = UNIT_DEFS[F.def.facility];
-  const ac = world.cfg.ai, invest = ac.invest;
-  const n = homeFacs(F);
-  if (n >= F.def.maxFacilities) return;
-  const rebuilding = n < F.def.facilities;
-  if (F.facs.some((f) => f.building && !f.def.nodeStructure)) return;
-  const eg = F.def.doctrine.expandGoal;
-  const targetFacs = eg ? (eg.lateCount && world.time >= eg.lateAfter ? eg.lateCount : eg.count) : 0;
-  const planned = eg && n < targetFacs && world.time >= eg.after;
-  if (!rebuilding) {
-    // 扩建只在船台全满、钱花不完时才做；处于规划扩建期时按更低的存款门槛尽快补足核心产能
-    const reserveMul = planned ? eg.reserve : ac.facilityReserve;
-    if (F.credits < def.cost * reserveMul) return;
-    if (!planned && F.credits < def.cost * invest.idleStock) {
-      for (const f of F.facs) if (!f.building) for (const s of f.prod.slots) if (!s.hull) return;
-    }
-  } else if (F.credits < def.cost) return;
-  // 家门口正挨打就别往枪口上送；但一座设施都不剩、或钱多到花不掉时照样重建——否则只能抱着存款等死
-  const siegeStock = F.def.doctrine.defenseGuard?.siegeStock ?? invest.siegeStock;
-  if (F.ai.threat > F.ai.homeStr + invest.threatMargin && n > 0 && F.credits < def.cost * siegeStock) return;
-  let slot = -1, safety = Infinity;
-  const p = {};
-  for (let i = 0; i < world.mapDef.facilitySlots; i++) {
-    // 隔位优先，让设施分散开
-    const k = (i * 3) % world.mapDef.facilitySlots;
-    const cur = F.facSlots[k];
-    if (cur && cur.alive) continue;
-    if (!F.ai.threat) { slot = k; break; }
-    // 必须冒险重建时，优先把新设施放到守军压力更小的一侧。
-    facilitySlotPos(world, F, k, p);
-    const danger = hostileStrength(world, p.x, p.y, ac.localRadius, F.idx);
-    if (danger < safety) { slot = k; safety = danger; }
-  }
-  if (slot < 0) return;
-  F.credits -= def.cost;
-  world.events.push({ t: 'spend', f: F.idx, amount: def.cost, what: def.name });
-  buildFacility(world, F, slot, false);
-}
-
-// 防御工事：有余钱时部署已解锁的最高一级防御平台。
-// 优先级低于补设施和造舰——只有存款明显宽裕，或敌人已经打到家门口时才修。
-// 先在母星外圈放几座；之后把一部分送到己方最值钱、眼下又没有敌军的节点上，那一段路没有护航，是赌。
-function fortify(world, F) {
-  const ac = world.cfg.ai, fc = ac.fortify;
-  const id = bestPlatform(world, F);
-  if (!id || world.time - (F.ai.lastFort ?? -Infinity) < fc.interval) return;
-  let home = 0, forward = 0;
-  for (const p of F.platforms) {
-    if (!p.alive) continue;
-    if (!p.plat.anchored) return;   // 同一时间只飞一座
-    if (p.plat.node) forward++; else home++;
-  }
-  if (homeFacs(F) < F.def.facilities) return;
-  const cost = UNIT_DEFS[id].cost;
-  // 非紧急防守时，不能截胡当前正在攒钱的主力舰/旗舰订单，免得昂贵舰船派系反复把存款花在平台上
-  const wantHold = F.ai.threat <= 0 && F.ai.want ? UNIT_DEFS[F.ai.want].cost * (fc.wantHold ?? 0) : 0;
-  if (F.credits < Math.max(cost * (F.ai.threat > 0 ? fc.alertReserve : fc.reserve), cost + wantHold)) return;
-  let node = null, slot = -1;
-  if (F.ai.threat <= 0 && home >= fc.homeFirst && forward < fc.forward) {
-    let best = 0;
-    for (const nd of world.nodes) {
-      if (nd.owner !== F.idx) continue;
-      const k = freePlatformSlot(world, F, nd);
-      if (k < 0 || hostileStrength(world, nd.x, nd.y, ac.localRadius, F.idx) > fc.forwardDanger) continue;
-      const v = nd.type.weight * nd.value;
-      if (v > best) { best = v; node = nd; slot = k; }
-    }
-  }
-  if (!node) {
-    if (home >= fc.max) return;
-    slot = freePlatformSlot(world, F, null);
-  }
-  if (slot < 0) return;
-  F.credits -= cost;
-  F.ai.lastFort = world.time;
-  world.events.push({ t: 'spend', f: F.idx, amount: cost, what: UNIT_DEFS[id].name });
-  deployPlatform(world, F, id, node, slot);
-}
-
-// ── 指挥 ──────────────────────────────────────────────
+// 默认 AI · 指挥：回防与召回、出征、给每支打击编队选目标、打残撤回。
+// 目标统一打分：母星、设施、防御平台、节点、敌方编队，多方局里的合纵、趁虚而入都从打分里出来。
+import { UNIT_DEFS } from '../../../../data/index.js';
+import { createSquad, joinSquad } from '../../../entities.js';
+import { clamp } from '../../../math.js';
+import { hostileStrength, interceptOrbit, orbitAt } from '../../kit.js';
+import { maxRevivals } from '../../../systems/exile.js';
 
 function chooseTarget(world, F, sq) {
   const ac = world.cfg.ai, doc = F.def.doctrine, bias = doc.bias, oc = ac.objectives;
   const opening = world.time < ac.openingRaid;
   const routes = !opening && !world.finale && doc.convoy?.routes && F.ai.enemyMissileShare >= doc.convoy.missileShare ? doc.convoy.routes : null;
   const embargo = world.factions.length > 2 && !opening ? doc.embargo : null;
-  const end = ac.endgame, fin = world.cfg.finale, finale = world.finale ? ac.finale : null;
+  const end = ac.endgame, finale = world.finale ? ac.finale : null;
   let maxStr = 1;
   // 停收后地盘不再代表可转成舰队的经济，合纵只按手里的战力判断。
   const nodeValue = finale ? 0 : ac.leaderNodeValue;
-  let top = null, enemies = 0, topPower = 0, rest = F.strength + F.nodes * nodeValue;
+  const profitValue = finale ? 0 : (ac.leaderProfitBySides?.[world.factions.length] ?? 0);
+  let top = null, enemies = 0, topPower = 0, rest = F.strength + F.nodes * nodeValue +
+    profitValue * Math.max(0, F.stats.valueKilled - F.stats.valueLost);
   for (const E of world.factions) {
     if (!E.alive || E === F) continue;
     enemies++;
     if (E.strength > maxStr) maxStr = E.strength;
-    const power = E.strength + E.nodes * nodeValue;
+    const power = E.strength + E.nodes * nodeValue + profitValue * Math.max(0, E.stats.valueKilled - E.stats.valueLost);
     if (!top || power > topPower) { if (top) rest = Math.max(rest, topPower); top = E; topPower = power; }
     else rest = Math.max(rest, power);
   }
   // 领先幅度平滑计分，避免战力稍过门槛就集体掉头。两方局不做合纵判断。
   const multi = enemies >= 2, multiMatch = world.factions.length > 2;
-  const lead = multi ? clamp(((topPower - ac.leaderFloor) / Math.max(1, rest) - ac.leaderMargin) / ac.leaderSpan, 0, 1) : 0;
-  const siege = multiMatch ? clamp((world.time - end.siegeFrom) / Math.max(1, fin.startAt - end.siegeFrom), 0, 1) : 0;
+  const rawLead = multi ? clamp(((topPower - ac.leaderFloor) / Math.max(1, rest) - ac.leaderMargin) / ac.leaderSpan, 0, 1) : 0;
+  // 单挑也需要把争地优势转成围攻；推进在决战前完成，收入与生产仍然照常。
+  const siege = clamp((world.time - end.siegeFrom) / (end.siegeFull - end.siegeFrom), 0, 1);
+  // 后期继续合纵，但不再因为一家暂时领先就全场跨图掉头，先完成已经打到门口的围攻。
+  const lead = rawLead * (1 - siege * (end.leaderRelaxBySides?.[world.factions.length] ?? end.leaderRelax));
   const docks = F.facs.filter((f) => f.alive && !f.building && f.def.nodeStructure).length;
   const support = multi ? world.factions.map(() => 0) : [];
   const guarded = new Set();
@@ -338,8 +52,8 @@ function chooseTarget(world, F, sq) {
   const sf = opening ? null : doc.supplyFront;
   const dg = doc.defenseGuard;
   const fragileHome = !finale && dg?.fragileHp && F.home.hp < F.home.maxHp * dg.fragileHp &&
-    F.revivals >= world.cfg.exile.maxRevivals;
-  const partners = column ? world.squads.filter((s) => s !== sq && s.f === F.idx &&
+    F.revivals >= maxRevivals(world);
+  const partners = column || siege > 0 ? world.squads.filter((s) => s !== sq && s.f === F.idx &&
     s.role === 'strike' && !s.dead && !s.recalled && s.members.length) : [];
   const projected = {}, home = {};
   const cur = sq.order;
@@ -358,10 +72,10 @@ function chooseTarget(world, F, sq) {
   const lineTag = doc.vanguard && sq.tag === 'line' ? doc.vanguard : null;
   // 决战先接战，再清失去舰队的母星；没有收入，设施和平台只在顺路时才碰。
   const homeBias = bias.home * (van ? van.homeMul : lineTag ? lineTag.lineHomeBonus : 1) * (finale ? finale.homeBias : 1);
-  const facBias = bias.facility * (van?.facMul ?? 1) * (finale ? finale.facilityBias : 1);
+  const facBias = bias.facility * (multiMatch ? van?.multiFacMul ?? van?.facMul ?? 1 : van?.facMul ?? 1) * (finale ? finale.facilityBias : 1);
   let small = 0;
   for (const u of sq.members) if (u.cls === 'S') small++;
-  const nodeBias = bias.node * (van ? van.nodeBonus : 1) * (1 + ac.smallCapture * small / Math.max(1, sq.members.length));
+  const nodeBias = (1 - siege * (1 - end.nodeFloor)) * bias.node * (van ? (multiMatch ? van.multiNodeBonus ?? van.nodeBonus : van.nodeBonus) : 1) * (1 + ac.smallCapture * small / Math.max(1, sq.members.length));
   const fleetBias = bias.fleet * (van ? van.fleetMul : lineTag ? (lineTag.lineFleetBonus ?? 1) : 1);
   let best = null, bs = -1, bestRatio = 0;
 
@@ -371,10 +85,10 @@ function chooseTarget(world, F, sq) {
     const crossfire = multi && unit?.isHome && world.factions[owner].ai.threatBy >= 0 &&
       world.factions[owner].ai.threatBy !== F.idx ? end.crossfireWeight : 1;
     let strength = sq.str;
-    if (column && unit?.isHome) for (const other of partners) {
-      // 精英舰不分头啃重防御目标；友军确实在附近围攻时才计入可合用兵力。
-      if (other.order.unit === unit && Math.hypot(other.cx - x, other.cy - y) < column.supportReach) {
-        strength += other.str * column.supportShare;
+    if (unit?.isHome) for (const other of partners) {
+      // 友军确实在附近围攻时才计入可合用兵力；辉晶保留自己的精英纵队协同尺度。
+      if (other.order.unit === unit && Math.hypot(other.cx - x, other.cy - y) < (column?.supportReach ?? end.supportReach)) {
+        strength += other.str * (column?.supportShare ?? end.supportShare * siege);
       }
     }
     let ratio = strength / (hostileStrength(world, x, y, ac.localRadius, F.idx, owner, crossfire) * doc.caution + 30);
@@ -396,7 +110,7 @@ function chooseTarget(world, F, sq) {
         sc *= embargo.priority;
       }
       // 多方局：有人一家独大就先合力压它，否则先打弱者。两方局只有一个对手，这两项不起作用。
-      if (E === top && lead > 0) sc *= 1 + lead * (ac.containLeader - 1);
+      if (E === top && lead > 0) sc *= 1 + lead * ((ac.containLeaderBySides?.[world.factions.length] ?? ac.containLeader) - 1);
       else if (multi) sc *= 1 + (1 - lead) * ac.weakFirst * (1 - E.strength / maxStr);
       if (multi && E.ai.threat > 0 && E.ai.threatBy !== F.idx && E.ai.threatBy >= 0) sc *= ac.dogpile;
       if (unit) sc *= 1 + 0.5 * (1 - Math.min(1, E.ai.homeStr / (E.strength + 1)));  // 它的舰队不在家：趁虚而入
@@ -429,7 +143,7 @@ function chooseTarget(world, F, sq) {
     const hp = E.home.hp / E.home.maxHp;
     // 越到后期越倾向直取母星，避免无休止地争夺外围
     const allied = multi ? support[E.idx] / (E.strength + ac.homeGuardValue + support[E.idx]) : 0;
-    const assault = 1 + siege * (end.siegeMax + allied * end.coordinate);
+    const assault = 1 + siege * ((multiMatch ? end.multiSiegeMax : end.siegeMax) + allied * end.coordinate);
     const vulnerability = 1 - hp;
     const d = Math.hypot(E.home.x - sq.cx, E.home.y - sq.cy);
     // 离得近的舰队才有机会完成围攻，别为了全图最弱者横穿战区。
@@ -482,7 +196,14 @@ function chooseTarget(world, F, sq) {
       sfNear = sf && ours < nearest + sf.nearBias;
     }
     let value = T.weight * nd.value;
-    if (Math.hypot(nd.x - F.home.x, nd.y - F.home.y) < oc.doorstep.radius) value *= oc.doorstep.bonus;
+    const fromHome = Math.hypot(nd.x - F.home.x, nd.y - F.home.y);
+    if (fromHome < oc.doorstep.radius) value *= oc.doorstep.bonus;
+    if (nd.owner < 0 && world.time < oc.homeSide.until) {
+      // 开局先把自己这一侧的空节点拿下，再去争中央和对方已占的点；否则空着自家后院去撞对面舰队。
+      let nearest = Infinity;
+      for (const E of world.factions) if (E !== F && E.alive) nearest = Math.min(nearest, Math.hypot(nd.x - E.home.x, nd.y - E.home.y));
+      if (fromHome < nearest) value *= oc.homeSide.bonus;
+    }
     if (moonCovered && cur.node?.orbit.parent !== F.body) {
       // 首波已经照看家门口，其他编队不必重复绕母星；把战斗导向更容易相遇的节点。
       if (guarded.has(nd)) value *= oc.duplicate;
@@ -561,7 +282,8 @@ function launchSquad(world, F, units, str, tag = null) {
   return sq;
 }
 
-function command(world, F) {
+// 每次势力层思考调用一次（流亡与出局时不调，流亡期间由 exile 系统直接下令回防）。
+export function think(world, F) {
   const ac = world.cfg.ai, doc = F.def.doctrine, ai = F.ai;
   const R = F.reserve;
   const strikes = world.squads.filter((s) => s.f === F.idx && s.role === 'strike' && !s.dead);
@@ -586,10 +308,12 @@ function command(world, F) {
     // 眼看就要打下对方母星的编队不召回：换家；但若自家母星已危在旦夕，则优先回救
     const o = sq.order;
     const abortFinish = dg && (F.home.hp < F.home.maxHp * dg.abortFinishHomeHp ||
-      ai.threat > F.ai.homeStr * dg.abortFinishThreat);
+      ai.threat > (F.ai.homeStr + ac.homeGuardValue) * dg.abortFinishThreat);
     const finishing = !abortFinish && o.type === 'attack' && o.unit?.alive && o.unit.isHome &&
       o.unit.hp < o.unit.maxHp * dc.finishHp && Math.hypot(sq.cx - o.unit.x, sq.cy - o.unit.y) < dc.finishDistance;
-    if (need > 0 && !finishing) {
+    // 一艘远处骚扰舰不应让整条战列线反复折返；母星真正挨打或残血时仍立即回救。
+    const urgent = world.time - F.home.lastHit < dc.hitGrace || F.home.hp < F.home.maxHp * dc.criticalHp;
+    if (need > 0 && !finishing && (urgent || need >= sq.str * dc.minRecallShare)) {
       need -= sq.str;
       sq.releaseAt = world.time + dc.releaseAfter;
       if (!sq.recalled) { sq.recalled = true; sq.order = { type: 'defend', x: ai.threatX, y: ai.threatY, unit: null, node: null, sq: null, tf: ai.threatBy }; }
@@ -606,8 +330,12 @@ function command(world, F) {
   for (const sq of strikes) {
     if (sq.recalled) continue;
     // 打残了就撤回去并入预备队，下一波再来
-    if (!finale && world.time > sq.commitUntil && sq.str < sq.launchStr * doc.breakAt &&
-      hostileStrength(world, sq.cx, sq.cy, ac.localRadius, F.idx) > sq.str) { mergeInto(sq, R); continue; }
+    // 明显打不过时提早撤：已折损一截且局部敌军远强于自己，保住剩下的船去抢点，而不是耗到见底。
+    if (!finale && (sq.str < sq.launchStr * doc.breakAt || sq.str < sq.launchStr * ac.retreat.below)) {
+      const local = hostileStrength(world, sq.cx, sq.cy, ac.localRadius, F.idx);
+      if ((world.time > sq.commitUntil && sq.str < sq.launchStr * doc.breakAt && local > sq.str) ||
+        (sq.str < sq.launchStr * ac.retreat.below && local > sq.str * ac.retreat.outmatched)) { mergeInto(sq, R); continue; }
+    }
     if (sq.str > sq.launchStr) sq.launchStr = sq.str;
     if (orderDone(sq, F) || world.tick >= sq.retargetAt) chooseTarget(world, F, sq);
   }
@@ -708,87 +436,4 @@ function command(world, F) {
   const top = Math.max(...tally);
   ai.focus = top > 0 ? tally.indexOf(top) : -1;
   ai.stance = !finale && ai.threat > 0.5 * (F.strength + 1) ? 'defend' : top > 0 ? 'attack' : 'muster';
-}
-
-// 可移动的设施（工厂舰）：平时前推，受威胁或受伤时退回母星轨道
-function relocate(world, F) {
-  const mf = F.def.doctrine.mobileFactory;
-  let topEnemy = 0;
-  if (mf) {
-    for (const E of world.factions) if (E.alive && E !== F && E.strength > topEnemy) topEnemy = E.strength;
-  }
-  let i = 0;
-  for (const fac of F.facs) {
-    const mob = fac.def.mobile;
-    if (!mob) continue;
-    const p = facilitySlotPos(world, F, fac.slot, {});
-    if (mf) {
-      // 保守机动工厂舰：仅在全场安全且战力不落明显下风时适度前推；遇险立刻退回母星背向战场一侧的防空与维修伞下
-      const side = (i++ & 1 ? 1 : -1) * 260;
-      const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = Math.hypot(dx, dy) || 1;
-      const fx = F.home.x + dx * mob.advance * mf.advanceMul - (dy / d) * side;
-      const fy = F.home.y + dy * mob.advance * mf.advanceMul + (dx / d) * side;
-      const nearDanger = hostileStrength(world, fac.x, fac.y, mf.dangerRadius, F.idx);
-      const fwdDanger = hostileStrength(world, fx, fy, mf.dangerRadius, F.idx);
-      const safe = fac.hp > fac.maxHp * mf.minHp && world.time - fac.lastHit > mf.hitCooldown &&
-        F.ai.threat <= 0 && nearDanger <= 0 && fwdDanger <= 0 && F.strength >= topEnemy * mf.minStrengthRatio;
-      if (safe) {
-        p.x = fx; p.y = fy;
-      } else if (mf.evadeThreat && F.ai.threat > 0) {
-        // 遇袭时直接躲到母星背向来敌的一侧，避免机械退向地图外侧反而撞进侧翼偷袭敌群
-        const tx = F.ai.threatX - F.home.x, ty = F.ai.threatY - F.home.y, td = Math.hypot(tx, ty) || 1;
-        p.x = F.home.x - (tx / td) * mf.rearDist - (ty / td) * (side * 0.7);
-        p.y = F.home.y - (ty / td) * mf.rearDist + (tx / td) * (side * 0.7);
-      } else {
-        // 撤至母星后方安全区（维修与炮台覆盖范围内）
-        p.x = F.home.x - (dx / d) * mf.rearDist - (dy / d) * (side * 0.7);
-        p.y = F.home.y - (dy / d) * mf.rearDist + (dx / d) * (side * 0.7);
-      }
-    } else {
-      const safe = fac.hp > fac.maxHp * 0.55 && world.time - fac.lastHit > 12 && F.ai.threat <= 0;
-      if (safe) {
-        const side = (i++ & 1 ? 1 : -1) * 300;
-        const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = Math.hypot(dx, dy) || 1;
-        p.x = F.home.x + dx * mob.advance - (dy / d) * side;
-        p.y = F.home.y + dy * mob.advance + (dx / d) * side;
-      }
-    }
-    fac.ctl.x = p.x; fac.ctl.y = p.y; fac.ctl.speed = fac.def.speed; fac.ctl.face = NaN;
-  }
-}
-
-// 研发投入比例：AI 自己按局势选档。research 系统每步按这个比例从收入里划钱。
-function chooseTechShare(world, F) {
-  const tc = world.cfg.ai.tech, ai = F.ai;
-  let top = 0;
-  for (const E of world.factions) if (E.alive && E !== F && E.strength > top) top = E.strength;
-  let mode;
-  const fin = world.cfg.finale;
-  // 决战前夕立项的研发来不及用上，把钱留给造舰
-  if (!F.tech.current || F.tech.current.started || world.time > fin.startAt - world.cfg.ai.finale.prepLead) mode = null;                 // 没东西可研发，或已立项只等时间
-  else if (ai.threat > 0) mode = 'defend';
-  else if (F.credits > tc.flushCredits) mode = 'flush';
-  else if (F.strength < top * tc.behindRatio) mode = 'behind';
-  else if (F.strength > top * tc.aheadRatio) mode = 'ahead';
-  else mode = 'even';
-  ai.techMode = mode;
-  const doc = F.def.doctrine;
-  const raw = mode ? tc[mode] * (doc.techBias ?? 1) : 0;
-  ai.techShare = mode && mode !== 'defend' ? Math.min(1, Math.max(doc.techFloor ?? 0, raw)) : Math.min(1, raw);
-}
-
-export function strategic(world) {
-  const every = world.cfg.ai.thinkEvery;
-  for (const F of world.factions) {
-    if (!F.alive || F.exile || (world.tick + F.idx * 7) % every !== 0) continue;   // 流亡中由 exile 系统直接指挥回防
-    assess(world, F);
-    chooseTechShare(world, F);
-    if (!world.finale) {   // 决战里生产线已停摆，扩建、排产、修平台都没有意义
-      expand(world, F);
-      produce(world, F);
-      fortify(world, F);
-    }
-    command(world, F);
-    relocate(world, F);
-  }
 }

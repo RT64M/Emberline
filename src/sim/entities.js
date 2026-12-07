@@ -1,5 +1,6 @@
-// 单位、弹药、编队的构造与编队成员管理。
+// 单位、弹药、编队、设施的构造与编队成员管理。
 import { UNIT_DEFS, WEAPONS } from '../data/index.js';
+import { TAU } from './math.js';
 
 export function createUnit(world, defId, f, x, y, rot = 0) {
   const def = UNIT_DEFS[defId];
@@ -66,4 +67,29 @@ export function localToWorld(u, ox, oy, out) {
   out.x = u.x + ox * c - oy * s;
   out.y = u.y + ox * s + oy * c;
   return out;
+}
+
+// 母星轨道上第 k 个设施位的位置与朝向（建局、AI 扩建、公转随动共用）
+export function facilitySlotPos(world, F, k, out) {
+  const md = world.mapDef;
+  const a = F.homeAng + Math.PI + ((k + 0.5) / md.facilitySlots) * TAU;
+  out.x = F.home.x + Math.cos(a) * md.facilityOrbit;
+  out.y = F.home.y + Math.sin(a) * md.facilityOrbit;
+  out.a = a;
+  return out;
+}
+
+export function buildFacility(world, F, k, instant) {
+  const p = facilitySlotPos(world, F, k, {});
+  const u = createUnit(world, F.def.facility, F.idx, p.x, p.y, p.a);
+  u.slot = k;
+  F.facSlots[k] = u;
+  F.facs.push(u);
+  if (!instant) {
+    u.building = { t: 0, total: u.def.build };
+    u.hp = u.maxHp * 0.2;
+    u.shield = 0;
+    world.events.push({ t: 'facility', u });
+  }
+  return u;
 }

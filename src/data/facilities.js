@@ -6,7 +6,7 @@ const m = (w, x = 0, y = 0, base = 0, arc = PI) => ({ w, x, y, base, arc });
 const ring = (w, n, r) => Array.from({ length: n }, (_, i) => m(w, Math.cos(i / n * 2 * PI) * r, Math.sin(i / n * 2 * PI) * r));
 
 const home = (name, mounts) => ({
-  name, cls: 'X', isHome: true, hp: 20000, armor: 11, shield: 3000, shieldRegen: 0.03, speed: 0, turn: 0, radius: 120,
+  name, cls: 'X', isHome: true, hp: 48000, armor: 11, shield: 3000, shieldRegen: 0.03, speed: 0, turn: 0, radius: 120,
   shape: 'planet', mounts,
 });
 
@@ -47,7 +47,8 @@ export const FACILITIES = {
   },
   lumen_gate: {
     name: { zh: '星门', en: 'Stargate' }, cls: 'X', cost: 285, build: 46, hp: 1900, armor: 6, shield: 1900, shieldRegen: 0.04, speed: 0, turn: 0, radius: 72, shape: 'gate',
-    prod: { rate: 1.82, slots: [{ x: 0, y: -0.3 }, { x: 0, y: 0.3 }] },
+    // 紧凑战场里光束更容易接战，略收产速，仍保留双槽精英舰与护盾轮换。
+    prod: { rate: 1.6, slots: [{ x: 0, y: -0.3 }, { x: 0, y: 0.3 }] },
     mounts: [m('point_laser', 0.9, 0), m('point_laser', -0.9, 0)],
   },
   ash_factory: {

@@ -1,5 +1,7 @@
 # 烬线 Emberline
 
+**中文** · [English](#english)
+
 一款运行在浏览器中的全自动太空舰队遭遇战模拟。2 至 6 支势力各自从母星启程，在不断公转的星域中扩张、研发、建造与交锋，直至决出最后的胜者。
 
 > 无需操控，只需观战。
@@ -75,6 +77,7 @@
 | `factions` | `?factions=helios,veil,lumen` | 指定参战势力（`helios`、`veil`、`lumen`、`ash`，可重复） |
 | `n` | `?n=4` | 指定参战势力数量（2–6） |
 | `speed` | `?speed=4` | 初始流速 |
+| `ai` | `?ai=mybot,default` | 按势力顺序指定各方使用的 AI（见下文「编写自己的 AI」），缺省为 `default` |
 | `lang` | `?lang=en` | 界面语言（`zh` 或 `en`） |
 
 示例：`https://rt64m.github.io/Emberline/?n=4&seed=7`
@@ -96,7 +99,170 @@ node tools/headless.mjs --seed 7 --factions helios,veil --trace
 node tools/headless.mjs --matrix --runs 10
 ```
 
-## Repository Versions
+## 编写自己的 AI
 
-- Release version (public): [Emberline](https://github.com/RT64M/Emberline)
-- Development version (private): [Emberline-private](https://github.com/RT64M/Emberline-private)
+每个势力的 AI 分为三个可独立替换的部分：
+
+| 部分 | 负责 |
+|---|---|
+| `economy` 运营 | 研发投入、排产、设施重建与扩建、防御平台、工厂舰进退 |
+| `command` 指挥 | 出征、为每支舰队选择目标、回防与撤退 |
+| `combat` 战斗 | 编队机动、单舰选敌与机动 |
+
+只写其中一部分也可以，没写的部分沿用默认 AI。
+
+1. 复制 `src/sim/ai/brains/template/` 为新目录（如 `brains/mybot/`），修改其中的 `id`；
+2. 在 `src/sim/ai/brains/index.js` 中注册一行；
+3. 按模板注释改写你想改的部分，然后与默认 AI 对打：
+
+```bash
+node tools/headless.mjs --versus mybot,default --runs 2   # 16 种势力组合，双方轮流执掌、左右换边，统计两套 AI 各自胜场
+node tools/headless.mjs --ai mybot,default --seed 7        # 单局：第一方用 mybot
+```
+
+在浏览器中观战：`dev.html?ai=mybot,default&factions=helios,veil`。
+
+AI 只能操作自己势力的资源、单位与设施；不得使用 `Math.random`、`Date` 或浏览器接口（需要随机数请用 `world.rng`），以保证同一种子下对局可复现。
+
+## 许可证
+
+[MIT](LICENSE)
+
+---
+
+<a id="english"></a>
+
+# Emberline
+
+A fully automated space fleet skirmish simulator that runs in the browser. Two to six factions set out from their home planets, then expand, research, build and clash across an ever-orbiting star sector until a single victor remains.
+
+> No controls. Just watch.
+
+## Watch Online
+
+- **Play online**: <https://rt64m.github.io/Emberline/>
+- **Run offline**: download the repository and double-click `index.html`. No dependencies, no install, works offline.
+- **Bilingual UI**: Chinese and English built in. It follows your browser language by default; force one with the URL parameter `?lang=zh` or `?lang=en`.
+
+## Four Factions
+
+Each faction has its own industry, tactical style, defensive structures and five-tier ship lineup:
+
+| Faction | Style | How it fights | Flagship main weapon |
+|---|---|---|---|
+| **Helios Union** | Steel battle line | Kinetic guns and heavy armor. Builds steadily from large shipyards and advances in a disciplined battle line. | Nova Cannon |
+| **Veil Swarm** | The endless tide | Drones, bombers and living carriers. Several hatcheries spawn in parallel; excels at multi-front raids and choking enemy production. | Devouring Torrent |
+| **Lumen Conclave** | Light and bulwark | High-energy beams and strong shields. Elite fleets warp in through star gates and fall back in good order when shields run dry. | Solar Lance |
+| **Ash Exiles** | Range is truth | Saturation missile and torpedo strikes. Mobile factory ships push forward with the fleet, which keeps pressure from the edge of its range. | Doomsday Torpedo |
+
+### Ship Lineup
+
+Every faction starts with small ships and unlocks stronger classes as its tech level rises (`Lv.1`–`Lv.5`), culminating in its unique flagship:
+
+| Faction | Small `Lv.1` | Medium `Lv.2` | Large `Lv.3` | Capital `Lv.4` | Flagship `Lv.5` |
+|---|---|---|---|---|---|
+| **Helios Union** | Interceptor | Frigate, Destroyer | Cruiser | Battleship | Flagship |
+| **Veil Swarm** | Worker, Stinger Bomber | Ravager | Broodmother | Hive Behemoth | Hive Queen |
+| **Lumen Conclave** | Wisp | Sentinel | Templar | Archon | High Pillar |
+| **Ash Exiles** | Gunboat | Missile Boat, Torpedo Ship | Cruiser | Arsenal Ship | Flagship |
+
+## Battlefield and Mechanics
+
+- **Orbiting star sector**: home planets, strategic nodes and asteroid belts all orbit the sector center, fast on the inner rings and slow on the outer ones, so the map and its chokepoints keep shifting. Each match generates its layout from a seed; the center may hold a high-value Relay, a Sector Citadel or a Central Starport.
+- **Five strategic nodes**: send ships into the dashed circle to contest a node and gain a key bonus:
+  - **Relay** (diamond): steady extra income.
+  - **Forward Dock** (brackets): a faction-specific shipyard on the front line, adding a production line.
+  - **Forge** (hexagon): +20% build speed for the whole faction; several stack.
+  - **Repair Dock** (cross): repairs friendly ships in range.
+  - **Sentry Battery** (triangle): builds a faction-specific defense turret (Rail Bastion, Spore Tower, Prism Tower or Missile Battery) and gives friendly ships in range 25% damage reduction.
+- **Research and orbital defenses**: each faction splits its income between the fleet and research, unlocking higher-tier warships and three tiers of defense platforms. Platforms launch from the home planet and anchor in orbit around it or around friendly nodes.
+- **Reinforcements**: every match activates one random global reinforcement condition (shown at the top right). A faction that falls behind and meets the condition gets a one-time warp fleet.
+- **Exile and restoration**: when a home planet is destroyed, its surviving fleet launches a last stand. Retake the ruins before the countdown ends to rebuild the home planet and rejoin the war; otherwise the faction is wiped out.
+- **Final battle**: in the mid-to-late game a stellar storm strips away home planet protection. Once the final battle begins, economy, production and research all stop, and every surviving fleet sorties to decide who owns the sector.
+
+## Setting Up a Match and Spectating
+
+On the title menu choose **Begin** to start with the current lineup, or **Arrange** to configure 2–6 factions (mirror matches are allowed, with automatic numbering and colors), set the random seed and starting speed, or pick a preset: Duel, All or Random.
+
+### Spectator Controls
+
+| Input | Action |
+|---|---|
+| Drag / scroll wheel | Pan and zoom the camera |
+| Click a ship or structure | Follow it; the bottom right shows weapon cooldowns and targets |
+| Click a faction card in the top bar | Jump to that faction's home planet |
+| `A` | Director camera: automatically tracks the fiercest fighting |
+| `F` | Cycle through flagships and high-value capital ships |
+| `0` | Zoom out to the whole sector |
+| Space | Pause / resume |
+| `1`–`5` | Set speed (0.5× / 1× / 2× / 4× / 8×) |
+| `N` / `R` | New match / replay this match with the same seed |
+| `M` | Toggle sound |
+
+### URL Parameters and Sharing Matches
+
+Add these parameters to skip the title menu and jump straight into a match, handy for bookmarking or sharing:
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `seed` | `?seed=42` | Fix the random seed to reproduce the exact same match |
+| `factions` | `?factions=helios,veil,lumen` | Choose the factions (`helios`, `veil`, `lumen`, `ash`; repeats allowed) |
+| `n` | `?n=4` | Number of factions (2–6) |
+| `speed` | `?speed=4` | Starting speed |
+| `ai` | `?ai=mybot,default` | AI for each faction in order (see "Writing Your Own AI" below); defaults to `default` |
+| `lang` | `?lang=en` | UI language (`zh` or `en`) |
+
+Example: `https://rt64m.github.io/Emberline/?n=4&seed=7`
+
+## Local Build and Command-Line Simulation
+
+To preview the source locally, rebuild the single-file `index.html`, or run batch simulations headless:
+
+```bash
+npm install
+npm run serve   # local preview: http://localhost:5173/dev.html
+npm run build   # regenerate the standalone index.html
+```
+
+Headless simulation (requires Node.js):
+
+```bash
+node tools/headless.mjs --seed 7 --factions helios,veil --trace
+node tools/headless.mjs --matrix --runs 10
+```
+
+## Writing Your Own AI
+
+Each faction's AI has three parts that can be replaced independently:
+
+| Part | Handles |
+|---|---|
+| `economy` | Research spending, production queues, rebuilding and expanding structures, defense platforms, factory ship advance and retreat |
+| `command` | Launching offensives, picking each fleet's target, defending and retreating |
+| `combat` | Formation movement, per-ship target selection and maneuvering |
+
+You can write just one part; the rest falls back to the default AI.
+
+1. Copy `src/sim/ai/brains/template/` to a new directory (e.g. `brains/mybot/`) and change its `id`.
+2. Register it with one line in `src/sim/ai/brains/index.js`.
+3. Rewrite the parts you want, following the template's comments, then pit it against the default AI:
+
+```bash
+node tools/headless.mjs --versus mybot,default --runs 2   # 16 faction pairings, each AI takes both sides and both seats; reports each AI's wins
+node tools/headless.mjs --ai mybot,default --seed 7        # single match: the first faction uses mybot
+```
+
+Watch in the browser: `dev.html?ai=mybot,default&factions=helios,veil`.
+
+An AI may only act on its own faction's resources, units and structures. It must not use `Math.random`, `Date` or browser APIs (use `world.rng` for randomness), so a match stays reproducible from its seed.
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+## 仓库版本 · Repository Versions
+
+- 发布版（公开）· Release version (public): [Emberline](https://github.com/RT64M/Emberline)
+- 开发版（私有）· Development version (private): [Emberline-private](https://github.com/RT64M/Emberline-private)

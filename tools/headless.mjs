@@ -3,6 +3,8 @@
 //   node tools/headless.mjs --seed 7 --check                     同种子跑两遍比对哈希
 //   node tools/headless.mjs --runs 20 --factions helios,veil     批量胜率与局长
 //   node tools/headless.mjs --matrix --runs 10                   所有势力两两对战
+//   node tools/headless.mjs --ai mybot,default --runs 20          按势力顺序指定 AI（sim/ai/brains 里的名字），其余用法照旧
+//   node tools/headless.mjs --versus mybot,default --runs 2       两套 AI 对打：16 种势力组合 × runs 个种子 × 左右换边
 //   加 --trace 每 30 秒打印一行局势
 import { createWorld, step, hashWorld } from '../src/sim/world.js';
 import { FACTIONS, UNIT_DEFS } from '../src/data/index.js';
@@ -17,10 +19,11 @@ const n = opt('n', null);
 const all = Object.keys(FACTIONS);
 const factions = n ? Array.from({ length: Number(n) }, (_, i) => all[i % all.length]) : opt('factions', 'helios,veil').split(',');
 const maxTime = Number(opt('max', 1500));
+const ai = opt('ai', null)?.split(',') ?? null;
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-function run(seed, factions, trace) {
-  const w = createWorld({ seed, factions });
+function run(seed, factions, trace, brains = ai) {
+  const w = createWorld({ seed, factions, ai: brains });
   let firstHit = 0, peakUnits = 0, peakProj = 0;
   const hulls = {};
   const H = (id) => (hulls[id] ||= { built: 0, lost: 0, killed: 0 });
@@ -54,7 +57,7 @@ function run(seed, factions, trace) {
 
 function summary(r) {
   const { w } = r;
-  console.log(`种子 ${w.seed}｜${w.factions.map((F) => tr(F.short)).join(' vs ')}`);
+  console.log(`种子 ${w.seed}｜${w.factions.map((F) => label(F.id, F.brain.id)).join(' vs ')}`);
   console.log(`胜者：${w.winner >= 0 ? tr(w.factions[w.winner].name) : '未分胜负'}｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
   console.log(`峰值：单位 ${r.peakUnits}，弹药 ${r.peakProj}｜${w.tick} 步用时 ${r.ms.toFixed(0)}ms（${(r.ms / w.tick).toFixed(3)} ms/步）`);
   for (const F of w.factions) {
@@ -68,18 +71,22 @@ function summary(r) {
   console.log(`状态哈希 ${r.hash}`);
 }
 
-function batch(factions, runs, quiet) {
+// 势力名后面带上非默认的 AI 名
+const label = (f, brain) => tr(FACTIONS[f].short) + (brain && brain !== 'default' ? `[${brain}]` : '');
+
+function batch(factions, runs, quiet, brains = ai) {
   const wins = factions.map(() => 0);
   let total = 0, first = 0, undecided = 0, minT = Infinity, maxT = 0;
   for (let i = 0; i < runs; i++) {
     // 轮换出生位，抵消地图朝向带来的偏差
     const rot = factions.map((_, k) => factions[(k + i) % factions.length]);
-    const r = run(seed + i, rot, false);
+    const rotAi = brains && factions.map((_, k) => brains[(k + i) % factions.length]);
+    const r = run(seed + i, rot, false, rotAi);
     if (r.w.winner >= 0) wins[(r.w.winner + i) % factions.length]++; else undecided++;
     total += r.w.time; first += r.firstHit;
     minT = Math.min(minT, r.w.time); maxT = Math.max(maxT, r.w.time);
   }
-  const line = factions.map((f, i) => `${tr(FACTIONS[f].short)} ${wins[i]}`).join(' : ');
+  const line = factions.map((f, i) => `${label(f, brains?.[i])} ${wins[i]}`).join(' : ');
   if (!quiet) console.log(`${runs} 局｜${line}｜未决 ${undecided}｜平均 ${fmt(total / runs)}（${fmt(minT)}–${fmt(maxT)}）｜首战 ${(first / runs).toFixed(1)}s`);
   return { wins, avg: total / runs, line, minT, maxT, first: first / runs };
 }
@@ -89,6 +96,25 @@ if (flag('check')) {
   summary(a);
   console.log(a.hash === b.hash ? `✔ 可复现：两次运行哈希一致（${a.hash}）` : `✘ 不一致：${a.hash} ≠ ${b.hash}`);
   process.exit(a.hash === b.hash ? 0 : 1);
+} else if (opt('versus', null)) {
+  // 两套 AI 轮流执掌每一种势力组合（含同势力内战），每个种子再左右换出生位各打一局：
+  // 势力强弱、出生位优劣对双方完全对称，同一套 AI 自己打自己必然平分。
+  const pair = opt('versus').split(',');
+  if (pair.length !== 2) throw new Error('--versus 需要两个 AI 名字，例如 --versus mybot,default');
+  const runs = Number(opt('runs', 2));
+  const score = [0, 0];
+  let games = 0;
+  for (const a of all) for (const b of all) {
+    const won = [0, 0];
+    for (let i = 0; i < runs; i++) for (const swap of [false, true]) {
+      const r = run(seed + i, swap ? [b, a] : [a, b], false, swap ? [pair[1], pair[0]] : pair);
+      if (r.w.winner >= 0) won[(r.w.winner === 0) === !swap ? 0 : 1]++;
+      games++;
+    }
+    score[0] += won[0]; score[1] += won[1];
+    console.log(`${label(a, pair[0])} ${won[0]} : ${label(b, pair[1])} ${won[1]}`);
+  }
+  console.log(`${games} 局｜${pair[0]} ${score[0]} : ${pair[1]} ${score[1]}｜未决 ${games - score[0] - score[1]}`);
 } else if (flag('matrix')) {
   const runs = Number(opt('runs', 10));
   const score = Object.fromEntries(all.map((f) => [f, 0]));
