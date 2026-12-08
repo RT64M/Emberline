@@ -79,6 +79,7 @@
 | `speed` | `?speed=4` | 初始流速 |
 | `ai` | `?ai=mybot,default` | 按势力顺序指定各方使用的 AI（见下文「编写自己的 AI」），缺省为 `default` |
 | `lang` | `?lang=en` | 界面语言（`zh` 或 `en`） |
+| `render` | `?render=canvas` | 改用 Canvas 2D 绘图（默认用 WebGL，设备不支持时会自动改用 Canvas 2D；画面个别异常时可试） |
 
 示例：`https://rt64m.github.io/Emberline/?n=4&seed=7`
 
@@ -211,6 +212,7 @@ Add these parameters to skip the title menu and jump straight into a match, hand
 | `speed` | `?speed=4` | Starting speed |
 | `ai` | `?ai=mybot,default` | AI for each faction in order (see "Writing Your Own AI" below); defaults to `default` |
 | `lang` | `?lang=en` | UI language (`zh` or `en`) |
+| `render` | `?render=canvas` | Draw with Canvas 2D (WebGL is the default and falls back to Canvas 2D automatically when unsupported; try this if something looks off) |
 
 Example: `https://rt64m.github.io/Emberline/?n=4&seed=7`
 

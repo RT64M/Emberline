@@ -1,6 +1,9 @@
 // 画面绘制。只读世界状态；远景用图标、近景画舰体与炮塔。
+// 画法只写这一份，按 Canvas 2D 的接口调用；底下的绘图上下文可以是浏览器原生的 2D，也可以是 gl/ 里用 WebGL 实现的同一套接口（见 createRenderer）。
 import { UNIT_DEFS } from '../data/index.js';
 import { hullPath, SHIP_VIS, LIVERY } from './shapes.js';
+import { recordPath } from './path.js';
+import { createGLContext2D } from './gl/context2d.js';
 import { T } from '../ui/i18n.js';
 import { tr } from '../i18n/lang.js';
 
@@ -30,6 +33,7 @@ function glow(color) {
   grad.addColorStop(1, rgba(color, 0));
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
+  c.glow = color;   // WebGL 后端认这个标记，直接按同一条渐变在着色器里算，不用贴图
   glowCache.set(color, c);
   return c;
 }
@@ -38,14 +42,15 @@ function rockPath(a) {
   if (a.path) return a.path;
   let s = a.seed || 1;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const p = new Path2D(), n = 9 + Math.floor(rnd() * 5);
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * TAU, r = a.r * (0.72 + rnd() * 0.3);
-    const x = Math.cos(ang) * r, y = Math.sin(ang) * r;   // 以石头中心为原点，画的时候再平移
-    i ? p.lineTo(x, y) : p.moveTo(x, y);
-  }
-  p.closePath();
-  return (a.path = p);
+  const n = 9 + Math.floor(rnd() * 5);
+  return (a.path = recordPath((p) => {
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * TAU, r = a.r * (0.72 + rnd() * 0.3);
+      const x = Math.cos(ang) * r, y = Math.sin(ang) * r;   // 以石头中心为原点，画的时候再平移
+      i ? p.lineTo(x, y) : p.moveTo(x, y);
+    }
+    p.closePath();
+  }));
 }
 
 // 远景档位图标（键名同 data/tiers.js）：pts 是半径为 1 的多边形（x 轴朝前），px 是最小屏幕半径，fit 是相对舰体半径的缩放。新档位在这里加一项。
@@ -67,8 +72,20 @@ const GLYPHS = {
   bracket(c, x, y, d) { const t = d * 0.32; c.rect(x - d, y - d, d * 2, t); c.rect(x - d, y + d - t, d * 2, t); c.rect(x - d, y - d, t, d * 2); },
 };
 
-export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d', { alpha: false });
+// 绘图后端：'webgl'（默认，WebGL2 → WebGL1，GPU 是软件模拟或拿不到时退回 Canvas 2D）或 'canvas'（强制原生 2D）。
+// 同一块画布只能取一种上下文；WebGL 取不到时画布仍是空白的，可以再取 2D。
+function pickContext(canvas, backend) {
+  if (backend !== 'canvas') {
+    const gl = createGLContext2D(canvas);
+    if (gl) return gl;
+  }
+  const c = canvas.getContext('2d', { alpha: false });
+  c.backend = 'canvas';
+  return c;
+}
+
+export function createRenderer(canvas, { backend = 'webgl' } = {}) {
+  const ctx = pickContext(canvas, backend);
   let dpr = 1;
   const stars = Array.from({ length: 420 }, () => ({ x: Math.random(), y: Math.random(), z: 0.15 + Math.random() * 0.85, s: Math.random() }));
   const nebula = document.createElement('canvas');
@@ -204,6 +221,11 @@ export function createRenderer(canvas) {
   }
 
   function draw(world, cam, alpha, ui) {
+    drawScene(world, cam, alpha, ui);
+    if (ctx.commit) ctx.commit();   // WebGL 后端：把这一帧攒下的几何一次交给 GPU
+  }
+
+  function drawScene(world, cam, alpha, ui) {
     const z = cam.zoom, time = ui.time;
     background(cam, time);
     if (!world) return;
@@ -681,5 +703,5 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { resize, setWorld, draw };
+  return { resize, setWorld, draw, backend: ctx.backend };
 }

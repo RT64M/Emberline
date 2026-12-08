@@ -1,4 +1,6 @@
 // 外形注册表：以半径为 1 的多边形，x 轴朝前。新增舰体外形在这里加一项。
+import { recordPath } from './path.js';
+
 const blob = (n, r0, r1) => Array.from({ length: n }, (_, i) => {
   const a = (i / n) * Math.PI * 2, r = i % 2 ? r1 : r0;
   return [Math.cos(a) * r, Math.sin(a) * r * 0.82];
@@ -54,15 +56,16 @@ const cache = new Map();
 export function hullPath(shape) {
   let p = cache.get(shape);
   if (p) return p;
-  p = new Path2D();
   const pts = SHAPES[shape];
-  if (pts === 'ring') {
-    p.arc(0, 0, 1, 0, Math.PI * 2);
-    p.arc(0, 0, 0.72, 0, Math.PI * 2, true);
-  } else if (Array.isArray(pts)) {
-    pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
-    p.closePath();
-  } else p.arc(0, 0, 1, 0, Math.PI * 2);
+  p = recordPath((p) => {
+    if (pts === 'ring') {
+      p.arc(0, 0, 1, 0, Math.PI * 2);
+      p.arc(0, 0, 0.72, 0, Math.PI * 2, true);
+    } else if (Array.isArray(pts)) {
+      pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+      p.closePath();
+    } else p.arc(0, 0, 1, 0, Math.PI * 2);
+  });
   cache.set(shape, p);
   return p;
 }

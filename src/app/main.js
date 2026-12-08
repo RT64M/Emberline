@@ -31,7 +31,8 @@ if (params.get('data')) { try { applyOverrides(JSON.parse(params.get('data'))); 
 
 const canvas = document.getElementById('stage');
 const cam = createCamera();
-const renderer = createRenderer(canvas);
+// ?render=canvas 强制用原生 Canvas 2D 绘制（默认 WebGL，不支持时自动退回）
+const renderer = createRenderer(canvas, { backend: params.get('render') === 'canvas' ? 'canvas' : 'webgl' });
 const effects = createEffects();
 const director = createDirector(cam);
 const audio = createAudio(cam);
@@ -80,7 +81,7 @@ function start() {
   try { history.replaceState(null, '', location.pathname + '?' + q.toString()); } catch (e) { /* 不影响运行 */ }
   // 方便在控制台里核对可复现性
   window.emberline = {
-    app, cam, director,
+    app, cam, director, renderer: renderer.backend,
     hash: () => hashWorld(app.world),
     // 调试：直接快进若干秒（不等动画帧）
     advance: (secs) => { const w = app.world; for (let i = 0; i < secs * 30 && !w.over; i++) { tick(w); effects.update(w.dt); director.update(w.dt, w.dt); } return w.time; },

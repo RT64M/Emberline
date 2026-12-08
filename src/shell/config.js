@@ -1,6 +1,7 @@
 // 对局配置：菜单里选的东西 ⇄ 地址栏参数 ⇄ 上次的选择。
 // 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / data / ai），这里只负责生成，不负责解析。
-// 另有 lang（界面语言，i18n/lang.js 解析）：不算对局参数，单独带它仍然先进封面；改写地址时原样带上。
+// 另有两个不算对局参数的：lang（界面语言，i18n/lang.js 解析）与 render=canvas（强制用 Canvas 2D 绘图，app/main.js 解析）。
+// 单独带它们仍然先进封面；改写地址时原样带上（见 carried）。
 import { FACTIONS, MAPS } from '../data/index.js';
 import { FORCED } from '../i18n/lang.js';
 
@@ -60,18 +61,26 @@ export const PRESETS = {
 
 export const randomSeed = () => String((Math.random() * 1e9) >>> 0);
 
+// 地址栏里要一路带着走的非对局参数
+function carried() {
+  const q = new URLSearchParams();
+  if (FORCED) q.set('lang', FORCED);
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('render') === 'canvas') q.set('render', 'canvas');
+  return q;
+}
+
 export function toQuery(cfg) {
   const q = new URLSearchParams();
   q.set('factions', lineup(cfg).join(','));
   if (cfg.seed) q.set('seed', cfg.seed);
   if (cfg.speed !== 1) q.set('speed', cfg.speed);
   if (cfg.map !== mapIds()[0]) q.set('map', cfg.map);
-  if (FORCED) q.set('lang', FORCED);
+  for (const [k, v] of carried()) q.set(k, v);
   return q.toString();
 }
 
-// 回到封面用的地址：不带对局参数，只留着地址栏里指定的语言
-export const menuQuery = () => (FORCED ? `?lang=${FORCED}` : '');
+// 回到封面用的地址：不带对局参数，只留着要一路带着的那几个
+export const menuQuery = () => { const q = carried().toString(); return q ? '?' + q : ''; };
 
 // 地址里已经带了对局参数（分享的重放链接、刷新正在看的对局）就直接开战，不过菜单
 export function hasMatchParams(search) {
