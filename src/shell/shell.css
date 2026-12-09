@@ -22,6 +22,9 @@
 .sh-link:disabled { color: var(--ink-faint); cursor: default; }
 .sh-link:disabled::after { left: 50%; right: 50%; }
 
+/* 右上角的音乐开关 */
+.sh-music { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 2; font-size: 10px; color: var(--ink-faint); }
+
 /* ── 主菜单：字标悬在线的上方，三个词落在线的下方 ── */
 .sh-home { position: absolute; inset: 0; transition: opacity 0.4s; animation: sh-in 1.6s ease-out both; }
 @keyframes sh-in { from { opacity: 0; } }

@@ -184,8 +184,8 @@ export const BALANCE = {
     maxRevivalsBySides: { 5: 0, 6: 0 },   // 五六方里复国会把淘汰链拖进决战，大混战一次陷落即出局
   },
 
-  // 首波舰队前出部署，不改设施与卫星的位置。
-  deployment: { frontGap: 3000, spread: 54 },
+  // 首波舰队在母星旁的集结点横排展开；spread 为相邻舰船的横向间距。
+  deployment: { spread: 54 },
 
   stats: { sampleEvery: 150 },  // tick
 };

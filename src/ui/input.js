@@ -102,6 +102,7 @@ export function bindInput(canvas, cam, director, app) {
     else if (k === 'escape') director.setManual();
     else if (k === 'f') app.followFlagship();
     else if (k === 'm') app.toggleSound();
+    else if (k === 'b') app.toggleMusic();
     else if (k === 'n') app.restart(true);
     else if (k === 'r') app.restart(false);
     else if (k === '=' || k === '+') zoomAround(cam.vw / 2, cam.vh / 2, 1.25);

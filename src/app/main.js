@@ -41,7 +41,7 @@ const app = {
   world: null,
   speeds: [0.5, 1, 2, 4, 8],
   speed: [0.5, 1, 2, 4, 8].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-  paused: false, soundOn: audio.on,
+  paused: false, soundOn: audio.on, musicOn: audio.musicOn,
   factions: parseFactions(),
   brains: parseBrains(),
   map: MAPS[params.get('map')] ? params.get('map') : 'ring',
@@ -51,6 +51,7 @@ const app = {
   setSpeed(s) { this.speed = s; this.paused = false; },
   togglePause() { this.paused = !this.paused; },
   toggleSound() { this.soundOn = audio.toggle(); },
+  toggleMusic() { this.musicOn = audio.toggleMusic(); },
   restart(newSeed) {
     if (newSeed) this.seed = (Math.random() * 1e9) >>> 0;
     start();
@@ -72,6 +73,7 @@ function start() {
   app.endShown = false;
   app.paused = false;
   effects.clear();
+  audio.matchStart();
   renderer.setWorld(app.world);
   director.setWorld(app.world);
   hud.setWorld(app.world);
@@ -120,8 +122,9 @@ function frame(now) {
     effects.update(simDt);
     if (effects.screen.kick) { cam.shake = Math.max(cam.shake, effects.screen.kick * Math.min(1.5, cam.zoom * 2)); effects.screen.kick = 0; }
   }
-  director.update(realDt, simDt);
-  renderer.draw(w, cam, running ? acc / w.dt : 1, { effects, follow: director.followed, time: now / 1000 });
+  const alpha = running ? acc / w.dt : 1;
+  director.update(realDt, simDt, alpha);
+  renderer.draw(w, cam, alpha, { effects, follow: director.followed, time: now / 1000 });
   hud.refresh(realDt);
   if (w.over && !app.endShown && w.time >= w.endTime + 3.5) { app.endShown = true; hud.showEnd(); }
   requestAnimationFrame(frame);

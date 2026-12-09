@@ -6,6 +6,7 @@ const en = {
   pageTitle: 'Emberline',
   wordmark: 'EMBERLINE',
   nav: { start: 'Begin', setup: 'Arrange', guide: 'Guide' },
+  music: { on: 'Music on', off: 'Music off' },
   versus: ' — ', sep: ' · ',
   setup: {
     title: 'Arrange',
@@ -26,7 +27,8 @@ const en = {
       ['1 – 5', 'Speed'],
       ['0', 'Whole field'],
       ['N · R', 'New match · Replay'],
-      ['M', 'Sound'],
+      ['M', 'Sound effects'],
+      ['B', 'Music'],
     ],
     // 触屏设备上换成这一张（没有键盘，F / 0 在对局底栏里有按钮）
     touch: [
@@ -56,6 +58,7 @@ const zh = {
   pageTitle: '烬线 Emberline',
   wordmark: 'EMBERLINE',
   nav: { start: '开始', setup: '编排', guide: '指南' },
+  music: { on: '音乐 开', off: '音乐 关' },
   versus: ' — ', sep: ' · ',
   setup: {
     title: '编排战局',
@@ -77,6 +80,7 @@ const zh = {
       ['0', '看全局'],
       ['N · R', '新的一局 · 重放'],
       ['M', '音效'],
+      ['B', '音乐'],
     ],
     touch: [
       ['单指拖动', '平移'],

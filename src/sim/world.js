@@ -85,10 +85,9 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
     F.home = createUnit(world, def.home, idx, h.x, h.y, h.ang + Math.PI);
     F.reserve = createSquad(world, idx, 'reserve', h.rally.x, h.rally.y);
     for (let k = 0; k < def.facilities; k++) buildFacility(world, F, Math.round((k * mapDef.facilitySlots) / def.facilities), true);
-    // 各局型首波保持相近的相邻间距；大图不再让初始舰队先横穿整片无人区。
-    const dc = cfg.deployment, radius = Math.hypot(h.x - m.cx, h.y - m.cy);
-    const forward = Math.max(0, radius - dc.frontGap / (2 * Math.sin(Math.PI / factions.length)));
-    const angle = h.ang + Math.PI, fx = h.x + Math.cos(angle) * forward, fy = h.y + Math.sin(angle) * forward;
+    // 首波舰队在母星朝向中心一侧的集结点上横排展开，开局就守在母星旁边。
+    const dc = cfg.deployment;
+    const angle = h.ang + Math.PI, fx = h.rally.x, fy = h.rally.y;
     const countAll = def.starter.reduce((n, [, count]) => n + count, 0);
     let i = 0;
     for (const [hull, count] of def.starter) {

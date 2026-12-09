@@ -19,6 +19,10 @@ const st = dir.state;
 let acc = 0, ptx = st.tx, pty = st.ty, ptz = st.tz, arrivedAt = -1, t = 0;
 const shots = [], labels = {}, bands = { overview: 0, wide: 0, mid: 0, close: 0 };
 const ov = Math.min(vw, vh) / (w.size * 1.02);
+// 晃动：非转场期镜头屏幕速度（px/s）在 0.15s 窗口内反向且幅度超过阈值记一次；同框：一端在画面内的交火对里两端都在画面内的比例
+let pcx = cam.x, pcy = cam.y, pvx = 0, pvy = 0, wobble = 0, trackT = 0, pairIn = 0, pairAll = 0, nextPair = 0;
+const WOB = 6;
+const onScreen = (u) => { const sx = cam.toScreenX(u.x), sy = cam.toScreenY(u.y); return sx > 0 && sx < vw && sy > 0 && sy < vh; };
 while (t < secs && !w.over) {
   const realDt = 1 / FPS;
   acc += realDt;
@@ -32,6 +36,27 @@ while (t < secs && !w.over) {
   }
   ptx = st.tx; pty = st.ty; ptz = st.tz;
   if (arrivedAt < 0 && Math.hypot(st.tx - cam.x, st.ty - cam.y) * cam.zoom < Math.min(vw, vh) * NEAR && Math.abs(Math.log(st.tz / cam.zoom)) < ZTOL) arrivedAt = t;
+  if (!cam.inTransition && st.mode === 'auto') {
+    const vxp = (cam.x - pcx) * cam.zoom / realDt, vyp = (cam.y - pcy) * cam.zoom / realDt;
+    if ((Math.abs(vxp) > WOB && Math.abs(pvx) > WOB && Math.sign(vxp) !== Math.sign(pvx)) ||
+      (Math.abs(vyp) > WOB && Math.abs(pvy) > WOB && Math.sign(vyp) !== Math.sign(pvy))) wobble++;
+    if (Math.abs(vxp) > WOB) pvx = vxp;
+    if (Math.abs(vyp) > WOB) pvy = vyp;
+    trackT += realDt;
+  } else { pvx = 0; pvy = 0; }
+  pcx = cam.x; pcy = cam.y;
+  if (t >= nextPair && !st.label.startsWith('全') && cam.zoom > ov * 1.3) {
+    nextPair = t + 0.5;
+    for (const u of w.units) {
+      if (!u.alive || !u.mounts) continue;
+      for (const m of u.mounts) {
+        if (!m.tgt?.alive || m.w.kind === 'pd') continue;
+        const a = onScreen(u), b = onScreen(m.tgt);
+        if (a || b) { pairAll++; if (a && b) pairIn++; }
+        break;
+      }
+    }
+  }
   const lb = st.label.split(' · ')[0];
   labels[lb] = (labels[lb] || 0) + realDt;
   bands[cam.zoom < ov * 1.3 ? 'overview' : cam.zoom < 0.42 ? 'wide' : cam.zoom < 0.8 ? 'mid' : 'close'] += realDt;
@@ -39,5 +64,6 @@ while (t < secs && !w.over) {
 const pct = (o) => Object.entries(o).map(([k, v]) => `${k} ${Math.round((v / t) * 100)}%`).join('  ');
 console.log(`seed ${seed}  ${vw}×${vh}  ${Math.round(t)}s`);
 console.log(`换场 ${shots.length} 次（平均 ${(t / Math.max(1, shots.length)).toFixed(1)}s 一次）  没到位就切走 ${shots.filter((s) => !s.arrived).length}  到位不足 1.5s 就切走 ${shots.filter((s) => s.arrived && s.held < 1.5).length}`);
+console.log(`晃动反向 ${(wobble / Math.max(1, trackT) * 60).toFixed(1)} 次/分钟  交战双方同框 ${Math.round(pairIn / Math.max(1, pairAll) * 100)}%`);
 console.log(`景别  ${pct(bands)}`);
 console.log(`镜头  ${pct(labels)}`);

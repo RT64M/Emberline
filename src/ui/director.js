@@ -24,12 +24,13 @@ export const SHOT = {
   min: 0.42,             // 多线全景的最高缩放上限
   max: 1.08,             // 普通交战的最高缩放上限
   cruise: 0.72,          // 舰队行军的最高缩放上限
-  hero: 1.24,            // 桌面特写最高倍率
-  heroMin: 0.80,         // 桌面特写最低倍率（保证看得清炮塔与旗舰涂装）
-  mobileHero: 1.06,      // 手机短边（<=420px）特写最高倍率
-  mobileHeroMin: 0.72,   // 手机短边特写最低倍率（确保炮塔与旗舰涂装清晰）
-  debut: 1.08,           // 旗舰登场特写倍率上限
-  debutMin: 0.70,        // 旗舰登场最低倍率（确保专属涂装清晰展示）
+  hero: 1.04,            // 桌面特写最高倍率
+  heroMin: 0.66,         // 桌面特写最低倍率（保证看得清炮塔与旗舰涂装）
+  mobileHero: 0.90,      // 手机短边（<=420px）特写最高倍率
+  mobileHeroMin: 0.60,   // 手机短边特写最低倍率（确保炮塔与旗舰涂装清晰）
+  debut: 0.92,           // 旗舰登场特写倍率上限
+  debutMin: 0.60,        // 旗舰登场最低倍率（确保专属涂装清晰展示）
+  heroDuel: 0.44,        // 特写把主射击目标 / 主攻击者一并纳入画面时允许降到的最低倍率
   readable: 0.27,        // 桌面单场交战 / 行军的可读缩放底线（高于 0.20 舰体阈值）
   mobileReadable: 0.29,  // 手机单场交战 / 行军的可读缩放底线（防退化成远景图标，保住舰体与血条）
   heroEvery: 13,         // 两次常规英雄特写的冷却秒数
@@ -40,29 +41,33 @@ export const SHOT = {
 // 开场头 10+ 秒建置序列（星域全景亮相 → 弧线推入先锋出征 → 顺势接住首波交火）
 export const OPENING = {
   overviewHold: 2.5,     // 开场全景停留秒数（让观众先看清星域、母星与出击意图线）
-  overviewPush: 0.045,   // 开场全景期间每秒缓慢推近速率（对数空间）
   vanguardHold: 5.5,     // 先锋出征镜头至少停留秒数（除非已爆发实战）
   window: 18,            // 开场编排窗口最长现实秒数
-  launchZoom: 0.64,      // 推入先锋出征编队时的景别上限
+  launchZoom: 0.54,      // 推入先锋出征编队时的景别上限
   homeIncludeDist: 1050, // 先锋离自家母星在此距离内时，将母星与船坞一并构图入画
 };
 
 // 安全区与包围框计算（精准匹配 desktop / mobile portrait / mobile landscape 的 HUD 尺寸）
 export const FRAME = {
-  pad: 76, mobilePad: 48, body: 1.6, minSpan: 240, zoomChange: 0.35,
+  pad: 130, mobilePad: 76, body: 1.6, minSpan: 320, zoomChange: 0.35,
+  pullBack: 0.82,        // 所有取景的景别上限统一乘以此系数：默认视角整体拉远，留出战场环境
   desktopWidth: 1100, desktopHeight: 620, desktopTop: 156, desktopBottom: 58, desktopW: 0.90, desktopH: 0.94,
   landscapeMaxH: 560, landscapeTop: 58, landscapeBottom: 46, landscapeW: 0.92, landscapeH: 0.94,
   portraitMaxW: 600, portraitTop: 72, portraitTopMany: 116, portraitBottom: 84, portraitW: 0.92, portraitH: 0.94,
   compactTop: 88, compactBottom: 56, compactW: 0.90, compactH: 0.94,
-  deadzonePos: 0.042,    // 稳态跟拍位置防抖死区（占屏幕短边比例）
-  deadzoneZoom: 0.045,   // 稳态跟拍缩放防抖死区（对数空间）
-  smoothRate: 4.5,       // 战团包围框低通平滑速率
+  deadzonePos: 0.06,     // 稳态跟拍位置软死区（占屏幕短边比例）：死区内的包围框抖动完全不传给镜头
+  // 稳态跟拍的缩放走「滞回 + 确认 + 整段滑行」，绝不做小幅推拉（用户 2026-12-09：小幅度缩放绝对要避免）
+  zoomDead: 0.2,         // 目标景别与当前差不到这么多（对数空间，约 ±22%）就完全不动
+  zoomConfirm: 0.7,      // 超出死区还得持续这么久（秒）才动，包围框一时的进出不算
+  zoomUrgent: 0.45,      // 需要拉远超过这么多（战斗要出画）时跳过确认与静止期，立即拉远
+  zoomGlide: 1.4,        // 决定缩放后滑向新景别的平滑速率；滑行途中只许同向延伸，不许反向
+  zoomRest: 3.0,         // 一段缩放完成后至少静止这么久（秒）才接受下一段
+  smoothRate: 1.8,       // 超出死区部分的低通平滑速率（越低越稳，镜头只做缓慢连续的漂移）
+  drift: 0.12,           // 同一战区内关注点每次决策向最热格靠拢的比例（防相邻格热度互换引起关注点跳动）
 };
 
-// 镜头到位后的电影级呼吸运镜（推、拉、航向提前量、特写构图偏移）
+// 镜头到位后的电影级呼吸运镜（后撤拉远、航向提前量、特写构图偏移）
 export const MOTION = {
-  pushRate: 0.042,       // 特写 / 登场 / 蓄能：每秒缓慢推近（对数空间）
-  pushMax: 0.16,         // 单镜头最大慢推幅度
   pullRate: 0.072,       // 旗舰击毁 / 母星陷落 / 终局定格：每秒后撤拉远（对数空间）
   pullMax: 0.24,         // 单镜头最大后撤幅度
   leadFrac: 0.15,        // 行军编队沿航向的画面前瞻偏移比例
@@ -142,6 +147,10 @@ export function createDirector(cam) {
   let shotMotion = 'overview';   // 'overview' | 'battle' | 'push' | 'pull' | 'lead' | 'sweep'
   let zoomDrift = 0;
   let pendingEvents = [];        // 离屏高潮事件记忆（待停稳后择优切入）
+  let goal = null;               // 无构图主体时（全局 / 定点）的平滑追踪目标
+  const zs = { goal: 0, dir: 0, pend: 0, rest: 0 };  // 稳态缩放状态：滑行目标与方向、超出死区已持续秒数、静止期结束时刻
+  const resetZoom = () => { zs.goal = 0; zs.dir = 0; zs.pend = 0; };
+  let heroTgt = null, heroOf = null; // 特写锁定的主射击目标（整段特写内不随意换，防构图偏移方向来回翻）
 
   const st = {
     mode: 'auto', follow: null,
@@ -169,7 +178,8 @@ export function createDirector(cam) {
     cueCd.clear(); visited.clear(); pendingEvents.length = 0;
     stableFor = 0; nextWide = 0; marchSq = null; composition = null;
     openingPhase = 'overview'; openingSq = null;
-    shotMotion = 'overview'; zoomDrift = 0;
+    shotMotion = 'overview'; zoomDrift = 0; goal = null; heroTgt = null; heroOf = null;
+    resetZoom(); zs.rest = 0;
 
     st.mode = 'auto'; st.follow = null; st.hero = null; st.cue = null;
     st.dwell = 0; st.arrived = true; st.wide = false; st.clock = 0; st.nextHero = SHOT.heroDelay;
@@ -223,7 +233,7 @@ export function createDirector(cam) {
     const uw = Math.max(80, cam.vw * sa.wf);
     const uh = Math.max(80, (cam.vh - sa.top - sa.bottom) * sa.hf);
     const z = Math.min(
-      cap,
+      cap * FRAME.pullBack,
       uw / Math.max(FRAME.minSpan, x1 - x0 + pad * 2),
       uh / Math.max(FRAME.minSpan, y1 - y0 + pad * 2),
     );
@@ -249,6 +259,8 @@ export function createDirector(cam) {
     composition = null;
     shotMotion = motion;
     zoomDrift = 0;
+    goal = null;
+    resetZoom(); zs.rest = 0;
     st.tx = x; st.ty = y; st.tz = z;
     st.label = label;
     if (cam.startTransition) cam.startTransition(x, y, z, opts);
@@ -267,8 +279,10 @@ export function createDirector(cam) {
       beginShot(x, y, cz, label, motion, opts);
       return true;
     }
+    // 同一场景内的小幅变化：不硬改镜头目标（硬改会每 0.25s 产生一次阶跃，引起左右抖），交给逐帧平滑去追
     composition = null;
-    st.tx = x; st.ty = y; st.tz = cz; st.label = label;
+    goal = { x, y, z: cz };
+    st.label = label;
     shotMotion = motion;
     return true;
   }
@@ -289,42 +303,56 @@ export function createDirector(cam) {
   function blendTarget(x, y, z, realDt, immediate = false) {
     const cz = cam.clampZoom ? cam.clampZoom(z) : z;
     if (immediate || cam.inTransition) {
-      st.tx = x; st.ty = y; st.tz = cz;
+      // 转场途中只让落点跟着主体走；景别保持这一镜定下的值，不把包围框的逐帧起伏带进来
+      st.tx = x; st.ty = y;
+      resetZoom();
       return;
     }
+    // 软死区：只追超出死区的那一段，镜头连续缓动，不会「到边就冲、进区就停」地走走停停
     const minDim = Math.max(1, Math.min(cam.vw, cam.vh));
-    const posErr = Math.hypot(x - st.tx, y - st.ty) * cam.zoom / minDim;
-    const zoomErr = Math.abs(Math.log(cz / Math.max(1e-4, st.tz)));
     const k = 1 - Math.exp(-Math.min(0.1, realDt) * FRAME.smoothRate);
-    if (posErr > FRAME.deadzonePos) {
-      st.tx += (x - st.tx) * k;
-      st.ty += (y - st.ty) * k;
+    const dx = x - st.tx, dy = y - st.ty, d = Math.hypot(dx, dy);
+    const dz = FRAME.deadzonePos * minDim / Math.max(1e-4, cam.zoom);
+    if (d > dz) {
+      const ex = (d - dz) / d * k;
+      st.tx += dx * ex;
+      st.ty += dy * ex;
     }
-    if (zoomErr > FRAME.deadzoneZoom) {
-      st.tz *= Math.pow(cz / st.tz, k);
-    }
+    blendZoom(cz, Math.min(0.1, realDt));
   }
 
-  // 应用镜头到位后的电影呼吸感（慢推 / 慢拉），幅度受限且绝对平滑
+  // 稳态缩放：小差异一律不动；够大且持续够久才决定缩放，然后一口气平滑滑到位，中途不反向，到位后静止一段
+  function blendZoom(cz, dt) {
+    if (zs.goal) {
+      const ext = Math.log(cz / zs.goal);
+      if (Math.sign(ext) === zs.dir && Math.abs(ext) > 0.02) zs.goal = cz;   // 同向还要更多：顺势延伸
+      const rem = Math.log(zs.goal / Math.max(1e-4, st.tz));
+      if (Math.abs(rem) < 0.004) { st.tz = zs.goal; resetZoom(); zs.rest = st.clock + FRAME.zoomRest; }
+      else st.tz *= Math.exp(rem * (1 - Math.exp(-dt * FRAME.zoomGlide)));
+      return;
+    }
+    const err = Math.log(cz / Math.max(1e-4, st.tz));
+    const urgent = err < -FRAME.zoomUrgent;
+    if (Math.abs(err) < FRAME.zoomDead || (!urgent && st.clock < zs.rest)) { zs.pend = 0; return; }
+    zs.pend += dt;
+    if (urgent || zs.pend >= FRAME.zoomConfirm) { zs.goal = cz; zs.dir = Math.sign(err); zs.pend = 0; }
+  }
+
+  // 镜头到位后的呼吸运镜：只保留幅度够大的后撤拉远（余韵、终局）；慢推幅度太小，属于要避免的小幅缩放，已去掉
   function applyBreath(baseZ, cap, realDt) {
     if (!st.arrived || cam.inTransition) return baseZ;
-    if (shotMotion === 'push') {
-      zoomDrift = Math.min(MOTION.pushMax, zoomDrift + realDt * MOTION.pushRate);
-      return Math.min(cap * 1.12, baseZ * Math.exp(zoomDrift));
-    }
     if (shotMotion === 'pull') {
       zoomDrift = Math.min(MOTION.pullMax, zoomDrift + realDt * MOTION.pullRate);
       return Math.max(overview() * 1.1, baseZ * Math.exp(-zoomDrift));
-    }
-    if (shotMotion === 'overview') {
-      zoomDrift = Math.min(0.14, zoomDrift + realDt * OPENING.overviewPush);
-      return baseZ * Math.exp(zoomDrift);
     }
     return baseZ;
   }
 
   function trackFrame(realDt) {
-    if (!composition) return;
+    if (!composition) {
+      if (goal) blendTarget(goal.x, goal.y, applyBreath(goal.z, goal.z * 1.15, realDt), realDt);
+      return;
+    }
     const pts = composition.points.filter((p) => p.alive !== false);
     if (!pts.length) return;
     const f = bounds(pts, composition.cap, composition.pad);
@@ -888,6 +916,13 @@ export function createDirector(cam) {
     return { ...cur, points: chosen };
   }
 
+  // 正在用非点防武器瞄准活目标的单位视为交战中（远程开火方即使没挨打也算）
+  function engaged(u) {
+    if (!u.mounts) return false;
+    for (const m of u.mounts) if (m.w.kind !== 'pd' && m.tgt?.alive && m.tgt.f !== u.f) return true;
+    return false;
+  }
+
   // 取景：按邻域价值挑出关注点附近的主交火团，返回含可读包围框、英雄候选与会战判定
   function frame(x, y, r, cap = SHOT.max) {
     const pts = [];
@@ -895,7 +930,7 @@ export function createDirector(cam) {
       if (!u.alive) continue;
       const dx = u.x - x, dy = u.y - y;
       if (dx * dx + dy * dy > r * r) continue;
-      const hot = world.time - u.lastHit < 3;
+      const hot = world.time - u.lastHit < 3 || engaged(u);
       const wgt = unitWeight(u);
       pts.push({ u, hot, w: (hot ? 3 : 1) * wgt, val: wgt });
     }
@@ -945,6 +980,16 @@ export function createDirector(cam) {
         }
       }
     }
+    // 被攻击方入画了，攻击方也要入画：远程炮击核心团的单位同样作为候选纳入
+    const coreSet = new Set(core);
+    for (const u of world.units) {
+      if (!u.alive || ids.has(u) || !u.mounts) continue;
+      for (const m of u.mounts) {
+        if (m.w.kind === 'pd' || !coreSet.has(m.tgt)) continue;
+        if (Math.hypot(m.tgt.x - u.x, m.tgt.y - u.y) <= SHOT.search) { ids.add(u); extras.push(u); }
+        break;
+      }
+    }
     const fitted = trimToReadable(core, extras, cap, defaultPad());
     const multi = popcount(mask) >= 2;
     const isClash = firing && multi && totalVal >= SHOT.clashVal;
@@ -959,19 +1004,40 @@ export function createDirector(cam) {
     const maxZ = compact ? SHOT.mobileHero : SHOT.hero;
     // 只纳入主角舰与贴身交火敌舰（不把 1500 外的狙击目标拉进来毁掉特写！）
     const pts = [u];
-    let mainTgt = null, bestVal = -1;
+    let bestTgt = null, bestVal = -1, keep = false;
     for (const m of u.mounts || []) {
       const t = m.tgt;
       if (!t?.alive) continue;
       const d = Math.hypot(t.x - u.x, t.y - u.y);
       if (d <= MOTION.heroVicinity && !pts.includes(t)) pts.push(t);
-      if (m.w.kind !== 'pd' && (t.value || 10) > bestVal) { bestVal = t.value || 10; mainTgt = t; }
+      if (m.w.kind === 'pd') continue;
+      if (t === heroTgt) keep = true;
+      if ((t.value || 10) > bestVal) { bestVal = t.value || 10; bestTgt = t; }
+    }
+    // 主目标整段特写内锁定，只有死亡或不再被瞄准才换，避免构图偏移方向左右翻
+    if (heroOf !== u || !heroTgt?.alive || !keep) { heroTgt = bestTgt; heroOf = u; }
+    const mainTgt = heroTgt;
+    // 打得最狠的攻击者：主角正被谁打
+    let attacker = null, atkVal = -1;
+    if (world.time - u.lastHit < 3) {
+      for (const a of world.units) {
+        if (!a.alive || a.f === u.f || !a.mounts || pts.includes(a)) continue;
+        if (Math.hypot(a.x - u.x, a.y - u.y) > SHOT.search) continue;
+        if (a.mounts.some((m) => m.tgt === u && m.w.kind !== 'pd') && unitWeight(a) > atkVal) { atkVal = unitWeight(a); attacker = a; }
+      }
+    }
+    // 攻击方与被攻击方能以可读景别同框时一并框进来（不再偏移构图）
+    const duelMin = Math.max(readableFloor() * 1.4, SHOT.heroDuel);
+    let duel = false;
+    for (const extra of [mainTgt, attacker]) {
+      if (!extra || pts.includes(extra)) continue;
+      if (bounds([...pts, extra], maxZ, defaultPad()).z >= duelMin) { pts.push(extra); duel = true; }
     }
     const f = bounds(pts, maxZ, defaultPad());
-    const z = Math.max(minZ, Math.min(maxZ, f.z));
+    const z = Math.max(duel ? duelMin : minZ, Math.min(maxZ, f.z));
     let x = f.x, y = f.y;
-    // 朝主射击目标方向轻微偏移构图，让炮火与弹道斜穿画面更具电影张力
-    if (mainTgt) {
+    // 框不下时退而朝主射击目标方向轻微偏移构图，让炮火与弹道斜穿画面更具电影张力
+    if (mainTgt && !pts.includes(mainTgt)) {
       const dx = mainTgt.x - u.x, dy = mainTgt.y - u.y, d = Math.hypot(dx, dy) || 1;
       const shift = (Math.min(cam.vw, cam.vh) / z) * MOTION.heroBias;
       x += (dx / d) * shift;
@@ -1301,8 +1367,8 @@ export function createDirector(cam) {
       st.fx = bx; st.fy = by; st.hero = null; st.nextHero = st.clock + SHOT.heroDelay;
       st.cutting = true;
     } else if (!moved) {
-      st.fx += (bx - st.fx) * 0.3;
-      st.fy += (by - st.fy) * 0.3;
+      st.fx += (bx - st.fx) * FRAME.drift;
+      st.fy += (by - st.fy) * FRAME.drift;
     }
 
     const f = frame(st.fx, st.fy, SHOT.search);
@@ -1333,7 +1399,8 @@ export function createDirector(cam) {
     aimFrame(f, battleLabel, SHOT.max, defaultPad(), 'battle', { curve: 'cinema' });
   }
 
-  function update(realDt, simDt) {
+  // alpha：渲染插值系数（与 renderer 画舰船用的同一个），跟随镜头据此追画面上的平滑位置而不是按模拟步跳变的坐标
+  function update(realDt, simDt, alpha = 1) {
     if (!world) return;
     st.clock += realDt;
     if (simDt > 0) decay(simDt);
@@ -1346,11 +1413,13 @@ export function createDirector(cam) {
     if (st.mode === 'follow') {
       // 跟随的舰船没了：留在原地转自由镜头，绝不擅自夺回观众控制权
       if (!st.follow || !st.follow.alive) { st.follow = null; st.mode = 'manual'; return; }
-      if (cam.stepFollow) cam.stepFollow(st.follow.x, st.follow.y, realDt);
+      const u = st.follow;
+      const fx = u.px + (u.x - u.px) * alpha, fy = u.py + (u.y - u.py) * alpha;
+      if (cam.stepFollow) cam.stepFollow(fx, fy, realDt);
       else {
         const k = 1 - Math.exp(-realDt * 8);
-        cam.x += (st.follow.x - cam.x) * k;
-        cam.y += (st.follow.y - cam.y) * k;
+        cam.x += (fx - cam.x) * k;
+        cam.y += (fy - cam.y) * k;
       }
       return;
     }
@@ -1390,7 +1459,8 @@ export function createDirector(cam) {
       Math.abs(Math.log(st.tz / Math.max(1e-4, cam.zoom))) < zTol;
 
     if (!near) {
-      stableFor = 0; st.arrived = false; st.dwell = 0;
+      // 同一镜头内跟拍短暂偏离只暂停计时；换场由 beginShot 清零 dwell
+      stableFor = 0; st.arrived = false;
     } else if (!st.arrived) {
       stableFor += realDt;
       if (stableFor >= HOLD.stable) st.arrived = true;
@@ -1407,7 +1477,8 @@ export function createDirector(cam) {
       st.mode = 'auto'; st.follow = null; st.hero = null; st.cue = null; st.wide = false; st.pick = 0;
       openingPhase = 'done';
       st.tx = cam.x; st.ty = cam.y; st.tz = cam.zoom; st.fx = cam.x; st.fy = cam.y;
-      st.dwell = HOLD.min; st.arrived = true; stableFor = 0; composition = null;
+      st.dwell = HOLD.min; st.arrived = true; stableFor = 0; composition = null; goal = null;
+      resetZoom(); zs.rest = 0;
     },
     setManual() {
       if (cam.stopMotion) cam.stopMotion();

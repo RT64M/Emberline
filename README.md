@@ -66,6 +66,7 @@
 | `1`–`5` | 切换流速（0.5× / 1× / 2× / 4× / 8×） |
 | `N` / `R` | 开启新对局 / 使用同一种子重放本局 |
 | `M` | 开关音效 |
+| `B` | 开关背景音乐（封面右上角也有开关） |
 
 ### 网址参数与对局分享
 
@@ -127,7 +128,7 @@ AI 只能操作自己势力的资源、单位与设施；不得使用 `Math.rand
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](LICENSE)。背景音乐与部分音效素材的来源和许可见 [CREDITS.md](CREDITS.md)。
 
 ---
 
@@ -198,7 +199,8 @@ On the title menu choose **Begin** to start with the current lineup, or **Arrang
 | Space | Pause / resume |
 | `1`–`5` | Set speed (0.5× / 1× / 2× / 4× / 8×) |
 | `N` / `R` | New match / replay this match with the same seed |
-| `M` | Toggle sound |
+| `M` | Toggle sound effects |
+| `B` | Toggle music (also in the cover's top-right corner) |
 
 ### URL Parameters and Sharing Matches
 
@@ -260,7 +262,7 @@ An AI may only act on its own faction's resources, units and structures. It must
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Sources and licenses of the music and sampled sound effects are listed in [CREDITS.md](CREDITS.md).
 
 ---
 
