@@ -6,6 +6,10 @@
 
 > 无需操控，只需观战。
 
+## 宣传片
+
+https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
+
 ## 在线观战
 
 - **在线体验**：<https://rt64m.github.io/Emberline/>
@@ -139,6 +143,10 @@ AI 只能操作自己势力的资源、单位与设施；不得使用 `Math.rand
 A fully automated space fleet skirmish simulator that runs in the browser. Two to six factions set out from their home planets, then expand, research, build and clash across an ever-orbiting star sector until a single victor remains.
 
 > No controls. Just watch.
+
+## Trailer
+
+https://github.com/user-attachments/assets/1bfcc7c6-c012-4f62-b36f-4fcb9f4d85d6
 
 ## Watch Online
 
