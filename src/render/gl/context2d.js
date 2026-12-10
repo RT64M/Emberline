@@ -4,6 +4,7 @@
 // 覆盖的接口正好是画面用到的那些：变换（setTransform / getTransform / translate / rotate / scale / save / restore）、
 // 路径（beginPath / moveTo / lineTo / arc / rect / quadraticCurveTo / closePath，以及 render/path.js 记录下来的可复用路径）、
 // fill / stroke / fillRect / strokeRect / drawImage / fillText / createRadialGradient / setLineDash，
+// 以及原生 2D 没有的 triangles（逐面着色的三角网，给 3D 舰体用；原生 2D 后端没有它，渲染器退回平面画法），
 // 状态 fillStyle / strokeStyle / lineWidth / lineCap / lineDashOffset / globalAlpha / globalCompositeOperation（source-over / lighter）/ font / textAlign。
 // 画面里新用到这之外的接口时，开发版控制台会提示一次，提醒在这里补上。
 //
@@ -399,6 +400,16 @@ export function createGLContext2D(canvas) {
     dev.quad(b);
   }
 
+  // 逐面着色的三角网（render/models 的 3D 舰体）。pts 是用户坐标下每个三角形的三个顶点（平铺 x, y），cols 是每个三角形一个 RGBA8 颜色（打包同 pack，alpha 位忽略，取 globalAlpha）。
+  // 三角形按「上层在前」给出：同一次调用里先画的片元挡住后画的（见 device.js 文件头），上层零件就自然盖住下层，不必排序。
+  function triangles(pts, cols, n) {
+    if (dev.lost || !n) return;
+    blendNow();
+    const A = Math.round(Math.max(0, Math.min(1, st.alpha)) * 255) << 24;
+    if (dev.reserve(n * 3, n * 3) < 0) return;
+    dev.meshTris(pts, cols, n, st.a, st.b, st.c, st.d, st.e, st.f, A);
+  }
+
   const styleOf = (v) => (typeof v === 'string' ? parseColor(v) : v && v.radial ? v : (warn('非颜色、非径向渐变的样式'), [0, 0, 0, 1]));
 
   return {
@@ -438,7 +449,7 @@ export function createGLContext2D(canvas) {
 
     beginPath() { path = []; cur = null; },
     moveTo, lineTo, arc, rect, closePath, quadraticCurveTo,
-    fill, stroke, drawImage, fillText,
+    fill, stroke, drawImage, fillText, triangles,
     fillRect(x, y, w, h) {
       if (dev.lost) return;
       blendNow();

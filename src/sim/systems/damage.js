@@ -1,19 +1,24 @@
 // 伤害结算与阵亡。防护三层：护盾 → 装甲（固定减伤）→ 船体。
 import { createUnit, joinSquad } from '../entities.js';
+import { foe } from '../relations.js';
 
 export function applyDamage(world, t, dmg, w, attacker) {
-  if (!t.alive || dmg <= 0) return;
-  if (attacker && !attacker.isStructure && attacker.f !== t.f) {
+  if (!t.alive || dmg <= 0 || (world.invasion?.phase === 'active' && attacker && !foe(world, attacker.f, t.f))) return;
+  if (attacker && !attacker.isStructure && foe(world, attacker.f, t.f)) {
     const ec = world.cfg.damage.engagement;
     const k = Math.max(0, Math.min(1, (world.time - ec.from) / (ec.fullAt - ec.from)));
     dmg *= 1 + k * (ec.multiplier - 1);
   }
-  if (t.isHome && attacker && !attacker.isStructure && attacker.f !== t.f) {
+  if (t.isHome && attacker && !attacker.isStructure && foe(world, attacker.f, t.f)) {
     const sc = world.cfg.damage.siege;
     const k = Math.max(0, Math.min(1, (world.time - sc.from) / (sc.fullAt - sc.from)));
     dmg *= 1 + k * (sc.multiplier - 1);
   }
   if (t.wardUntil > world.time) dmg *= 1 - t.ward;   // 防御节点的护卫场
+  if (attacker && world.rage && attacker.f === world.rage.f) dmg *= world.rage.k;   // 入侵者狂暴（systems/invasion.js）
+  // 计分只认实际扣掉的盾和船体，不认装甲挡住的部分或最后一炮的过量伤害。
+  const credit = t.taken && attacker && attacker.f < t.taken.length;
+  const before = credit ? t.hp + t.shield : 0;
   t.lastHit = world.time;
   const F = world.factions[t.f];
   let d = dmg, shielded = false;
@@ -31,7 +36,10 @@ export function applyDamage(world, t, dmg, w, attacker) {
     if (attacker) world.factions[attacker.f].stats.dmg += hd;
     if ((t.isHome || t.prod) && attacker) { F.ai.hurtBy = attacker.f; F.ai.hurtAt = world.time; }
   }
+  if (credit) t.taken[attacker.f] += before - (Math.max(0, t.hp) + t.shield);
   if (dmg >= 20 || t.isStructure) world.events.push({ t: 'hit', x: t.x, y: t.y, d: dmg, f: t.f, sh: shielded && d <= 0, u: t });
+  // 护盾挡下（或被打穿）的每一击：只给画面用（受击涟漪、护盾破碎），ax / ay 是攻击方位置，用来定涟漪的方向
+  if (shielded) world.events.push({ t: 'shield', u: t, ax: attacker ? attacker.x : t.x, ay: attacker ? attacker.y : t.y, broke: t.shield <= 0 });
   if (t.hp <= 0) killUnit(world, t, attacker);
 }
 
@@ -42,7 +50,7 @@ export function killUnit(world, u, attacker) {
   const F = world.factions[u.f];
   if (u.prod) F.stats.facLost++;
   else if (u.mobile) { F.stats.lost++; F.stats.valueLost += u.value; if (u.cls === 'L') F.stats.capLost++; }
-  if (attacker && attacker.f !== u.f) {
+  if (attacker && foe(world, attacker.f, u.f)) {
     const A = world.factions[attacker.f];
     attacker.kills++;
     A.stats.kills++;

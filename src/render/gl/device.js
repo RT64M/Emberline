@@ -82,12 +82,31 @@ export const MODE = { SOLID: 0, RING: 1, SEG: 2, BOX: 3, GLOW: 4, IMAGE: 5, DISC
 const STRIDE = 14;            // 每顶点 14 个 32 位槽：pos2 loc2 p4 q4 col(4×u8) mode
 const MAX_VERTS = 65536;      // 16 位索引的上限，攒满就先画一批
 
+// 取上下文：WebGL2 → WebGL1；只能给软件模拟的 WebGL 时不要（failIfMajorPerformanceCaveat），由上层退回原生 2D
+const ATTRS = { alpha: false, antialias: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: true };
+function getGL(canvas) {
+  let gl = null;
+  try { gl = canvas.getContext('webgl2', ATTRS); } catch (e) { gl = null; }
+  if (gl) return { gl, kind: 'webgl2' };
+  try { gl = canvas.getContext('webgl', ATTRS) || canvas.getContext('experimental-webgl', ATTRS); } catch (e) { gl = null; }
+  return gl ? { gl, kind: 'webgl' } : null;
+}
+
+// 不建设备、只问一句「这台机器能不能走 WebGL 后端」：在一块临时画布上按同样的条件取一次上下文，问完立刻释放。
+// 外壳靠它决定菜单里要不要给「3D 模型」这个选项（3D 模型只有 WebGL 后端画得出）。
+export function glAvailable() {
+  if (typeof document === 'undefined') return false;
+  const got = getGL(document.createElement('canvas'));
+  if (!got) return false;
+  const lose = got.gl.getExtension('WEBGL_lose_context');
+  if (lose) lose.loseContext();
+  return true;
+}
+
 export function createDevice(canvas) {
-  const attrs = { alpha: false, antialias: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: true };
-  let gl = null, kind = 'webgl2';
-  try { gl = canvas.getContext('webgl2', attrs); } catch (e) { gl = null; }
-  if (!gl) { kind = 'webgl'; try { gl = canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs); } catch (e) { gl = null; } }
-  if (!gl) return null;
+  const got = getGL(canvas);
+  if (!got) return null;
+  const { gl, kind } = got;
 
   let cap = 8192, f32 = new Float32Array(cap * STRIDE), u32 = new Uint32Array(f32.buffer), idx = new Uint16Array(cap * 3);
   let nv = 0, ni = 0, prog = null, vbo = null, ibo = null, uRes = null, white = null;
@@ -216,6 +235,23 @@ export function createDevice(canvas) {
     f32[o + 8] = Q0; f32[o + 9] = Q1; f32[o + 10] = Q2; f32[o + 11] = Z;
     u32[o + 12] = COL; f32[o + 13] = MODE_ + ADD;
     nv++;
+  };
+  // 逐面着色三角网的快速路径（context2d 的 triangles）：n 个互不共用顶点的实心三角形，pts 先经仿射变换 (a b c d e f) 到设备像素，
+  // cols 每个三角形一个 RGBA8（alpha 位换成 A）。等价于逐个 prim + vert + tri，只是省掉逐顶点的函数调用。调用前须已 reserve。
+  dev.meshTris = (pts, cols, n, a, b, c, d, e, f, A) => {
+    const base = nv, z = Z;
+    for (let i = 0, p = 0; i < n; i++) {
+      const col = ((cols[i] & 0xffffff) | A) >>> 0;
+      for (let k = 0; k < 3; k++, p += 2) {
+        const x = pts[p], y = pts[p + 1], o = nv * STRIDE;
+        f32[o] = a * x + c * y + e; f32[o + 1] = b * x + d * y + f;
+        f32[o + 2] = 0; f32[o + 3] = 0; f32[o + 4] = 0; f32[o + 5] = 0; f32[o + 6] = 0; f32[o + 7] = 0;
+        f32[o + 8] = 0; f32[o + 9] = 0; f32[o + 10] = 0; f32[o + 11] = z;
+        u32[o + 12] = col; f32[o + 13] = MODE.SOLID + ADD;
+        idx[ni++] = nv++;
+      }
+    }
+    return base;
   };
   dev.tri = (a, b, c) => { idx[ni++] = a; idx[ni++] = b; idx[ni++] = c; };
   dev.quad = (b) => { idx[ni++] = b; idx[ni++] = b + 1; idx[ni++] = b + 2; idx[ni++] = b; idx[ni++] = b + 2; idx[ni++] = b + 3; };

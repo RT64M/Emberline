@@ -17,3 +17,11 @@ export const REINFORCEMENTS = {
   nodes_taken: { name: { zh: '失地', en: 'Lost Ground' }, text: { zh: '累计被夺走四个节点', en: 'Four nodes taken in total' }, kind: 'stat', stat: 'nodesLost', atLeast: 4, power: 0.8 },
   poorest: { name: { zh: '破产边缘', en: 'On the Brink' }, text: { zh: '收入不到最富一方的七成', en: 'Income below 70% of the richest side' }, kind: 'incomeRatio', below: 0.68, after: 210, hold: 12, power: 0.8 },
 };
+
+// 无间断模式（createWorld({ endless: true })）的增援条件：不抽签，三条同时常驻；任一条成立就来一支，
+// 同一势力两次之间隔 balance.endless.cooldown 秒，可反复触发；场上最强的一方照旧不触发。字段含义同上。
+export const ENDLESS_REINFORCEMENTS = {
+  no_nodes: { name: { zh: '寸土无存', en: 'No Ground' }, text: { zh: '没有任何节点', en: 'No nodes held' }, kind: 'nodes', atMost: 0, after: 150, hold: 10, power: 0.8 },
+  no_yards: { name: { zh: '背水一战', en: 'Last Stand' }, text: { zh: '生产设施全部被毁', en: 'All production facilities destroyed' }, kind: 'facilities', atMost: 0, after: 60, power: 1.4 },
+  home_hurt: { name: { zh: '母星告急', en: 'Home in Peril' }, text: { zh: '母星船体低于三分之二', en: 'Home world hull below two thirds' }, kind: 'homeHp', below: 2 / 3, power: 1.1 },
+};

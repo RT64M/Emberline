@@ -167,4 +167,29 @@ export const HULLS = {
     mounts: [m('doom_torpedo', 0.85, 0, 0, 1.0), m('torpedo', 0.4, 0.35, 0, 1.0), m('torpedo', 0.4, -0.35, 0, 1.0), m('swarm_missile', 0, 0.45), m('swarm_missile', 0, -0.45), m('swarm_missile', -0.5, 0.4), m('swarm_missile', -0.5, -0.4),
       m('chaingun', 0.6, 0.2), m('chaingun', 0.6, -0.2), m('chaingun', -0.8, 0.2), m('chaingun', -0.8, -0.2)],
   },
+
+  // ───────── 入侵者（外敌入侵，见 data/endgames.js）：外观暂借现有造型占位，换成入侵者的颜色 ─────────
+  // 不属于任何参战势力，不进菜单；score：击毁一艘的得分，按各家对它造成的伤害比例分摊。
+  void_mite: {
+    name: { zh: '噬虫', en: 'Mite' }, tier: 'small', cost: 22, hp: 80, armor: 1, speed: 245, accel: 480, turn: 4.0, radius: 6, score: 1,
+    shape: 'drone', behavior: 'swarm', prefRange: 200, hunt: ['S', 'M', 'L', 'X'], counters: { S: 1, M: 0.5, L: 0.3 },
+    mounts: [m('sting', 0.6, 0)],
+  },
+  void_stalker: {
+    name: { zh: '猎噬者', en: 'Stalker' }, tier: 'medium', cost: 115, hp: 640, armor: 5, shield: 160, speed: 132, accel: 140, turn: 1.5, radius: 18, score: 3,
+    shape: 'ravager', behavior: 'orbit', prefRange: 360, hunt: ['M', 'S', 'L', 'X'], counters: { S: 0.8, M: 1.2, L: 0.6 },
+    mounts: [m('lash', 0.7, 0, 0, 1.3), m('sting', 0, 0.5), m('sting', 0, -0.5), m('spore_pd', -0.6, 0)],
+  },
+  void_maw: {
+    name: { zh: '巨噬', en: 'Maw' }, tier: 'large', cost: 330, hp: 2100, armor: 8, shield: 360, speed: 74, accel: 40, turn: 0.5, radius: 40, score: 8,
+    shape: 'behemoth', behavior: 'kite', prefRange: 820, hunt: ['X', 'L', 'M', 'S'], counters: { S: 0.8, M: 1.0, L: 1.0 },
+    mounts: [m('spit', 0.6, 0.25), m('spit', 0.6, -0.25), m('lash', 0.3, 0, 0, 1.4), m('spore_pd', 0, 0.5), m('spore_pd', 0, -0.5)],
+  },
+  void_mothership: {
+    name: { zh: '母舰', en: 'Mothership' }, tier: 'flagship', cost: 1500, hp: 12000, armor: 14, shield: 3000, shieldRegen: 0.02, speed: 46, accel: 22, turn: 0.28, radius: 72, score: 30,
+    shape: 'queen', behavior: 'kite', prefRange: 900, hunt: ['X', 'L', 'M', 'S'], counters: { S: 0.6, M: 1.0, L: 1.5 },
+    hangar: { hull: 'void_mite', cap: 16, interval: 1.6 },
+    mounts: [m('devour_beam', 0.7, 0, 0, 1.2), m('spit', 0.1, 0.4), m('spit', 0.1, -0.4), m('lash', 0.4, 0.45), m('lash', 0.4, -0.45),
+      m('spore_pd', -0.2, 0.55), m('spore_pd', -0.2, -0.55), m('spore_pd', -0.75, 0.2), m('spore_pd', -0.75, -0.2)],
+  },
 };

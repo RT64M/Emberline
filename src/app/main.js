@@ -45,12 +45,17 @@ const app = {
   factions: parseFactions(),
   brains: parseBrains(),
   map: MAPS[params.get('map')] ? params.get('map') : 'ring',
+  endless: params.get('mode') === 'endless',   // 无间断模式（balance.endless）
+  endgame: params.get('endgame'),   // 指定终局机制（data/endgames.js）；不写或不认识就按种子抽
   seed: params.get('seed') ? parseInt(params.get('seed'), 10) >>> 0 : (Math.random() * 1e9) >>> 0,
   endShown: false, flagIdx: 0,
 
   setSpeed(s) { this.speed = s; this.paused = false; },
   togglePause() { this.paused = !this.paused; },
   toggleSound() { this.soundOn = audio.toggle(); },
+  get meshOn() { return renderer.meshOn; },
+  canMesh: renderer.canMesh,
+  toggleMesh() { renderer.setMesh(!renderer.meshOn); },
   restart(newSeed) {
     if (newSeed) this.seed = (Math.random() * 1e9) >>> 0;
     start();
@@ -68,7 +73,7 @@ const app = {
 const hud = createHud(document.getElementById('hud'), cam, director, app);
 
 function start() {
-  app.world = createWorld({ seed: app.seed, factions: app.factions, map: app.map, ai: app.brains });
+  app.world = createWorld({ seed: app.seed, factions: app.factions, map: app.map, ai: app.brains, endless: app.endless, endgame: app.endgame });
   app.endShown = false;
   app.paused = false;
   effects.clear();
@@ -81,10 +86,10 @@ function start() {
   try { history.replaceState(null, '', location.pathname + '?' + q.toString()); } catch (e) { /* 不影响运行 */ }
   // 方便在控制台里核对可复现性
   window.emberline = {
-    app, cam, director, renderer: renderer.backend,
+    app, cam, director, effects, renderer: renderer.backend, view: renderer,
     hash: () => hashWorld(app.world),
     // 调试：直接快进若干秒（不等动画帧）
-    advance: (secs) => { const w = app.world; for (let i = 0; i < secs * 30 && !w.over; i++) { tick(w); effects.update(w.dt); director.update(w.dt, w.dt); } return w.time; },
+    advance: (secs) => { const w = app.world; for (let i = 0; i < secs * 30 && !w.over; i++) { tick(w); effects.update(w.dt, w); director.update(w.dt, w.dt); } return w.time; },
   };
 }
 
@@ -92,6 +97,7 @@ function start() {
 function tick(w) {
   step(w);
   // 只有发生在镜头附近的爆炸与主炮才晃镜头
+  effects.mesh = renderer.meshOn;   // Lv6 特效按当前视图选几何或模型画法
   const shake = effects.onEvents(w.events, w, (x, y) => Math.hypot(x - cam.x, y - cam.y) * cam.zoom < cam.vw);
   if (shake) cam.shake = Math.max(cam.shake, shake * Math.min(1.5, cam.zoom * 2));
   director.onEvents(w.events);
@@ -117,11 +123,12 @@ function frame(now) {
     }
     if (steps === 16) acc = 0;   // 跟不上时丢弃积压，避免越积越多
     simDt = steps * w.dt;
-    effects.update(simDt);
+    effects.update(simDt, w);
     if (effects.screen.kick) { cam.shake = Math.max(cam.shake, effects.screen.kick * Math.min(1.5, cam.zoom * 2)); effects.screen.kick = 0; }
   }
   const alpha = running ? acc / w.dt : 1;
   director.update(realDt, simDt, alpha);
+  audio.update(w, realDt);
   renderer.draw(w, cam, alpha, { effects, follow: director.followed, time: now / 1000 });
   hud.refresh(realDt);
   if (w.over && !app.endShown && w.time >= w.endTime + 3.5) { app.endShown = true; hud.showEnd(); }

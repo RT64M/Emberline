@@ -6,7 +6,9 @@ import { FACILITIES } from './facilities.js';
 import { FACTIONS, SPARE_COLORS, DUPLICATE_MARKS } from './factions.js';
 import { MAPS } from './maps.js';
 import { NODE_TYPES } from './nodes.js';
-import { REINFORCEMENTS } from './reinforcements.js';
+import { REINFORCEMENTS, ENDLESS_REINFORCEMENTS } from './reinforcements.js';
+import { ENDGAMES } from './endgames.js';
+import { SUPERWEAPONS } from './superweapons.js';
 import { TIERS, TIER_INDEX } from './tiers.js';
 
 // 舰体的战斗体型 cls 与旗舰标记都由档位推出，只在 tiers.js 定义一处。
@@ -23,7 +25,7 @@ deriveHulls();
 // 舰船与设施在模拟里都是「单位」，按 id 统一查。
 const UNIT_DEFS = { ...HULLS, ...FACILITIES };
 
-const REGISTRIES = { balance: BALANCE, weapons: WEAPONS, hulls: HULLS, facilities: FACILITIES, factions: FACTIONS, maps: MAPS, nodes: NODE_TYPES, reinforcements: REINFORCEMENTS };
+const REGISTRIES = { balance: BALANCE, weapons: WEAPONS, hulls: HULLS, facilities: FACILITIES, factions: FACTIONS, maps: MAPS, nodes: NODE_TYPES, reinforcements: REINFORCEMENTS, endlessReinforcements: ENDLESS_REINFORCEMENTS, endgames: ENDGAMES, superweapons: SUPERWEAPONS };
 
 function merge(dst, src) {
   for (const k of Object.keys(src)) {
@@ -44,4 +46,4 @@ export function applyOverrides(patch) {
   }
 }
 
-export { BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, UNIT_DEFS };
+export { BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, ENDLESS_REINFORCEMENTS, ENDGAMES, SUPERWEAPONS, UNIT_DEFS };

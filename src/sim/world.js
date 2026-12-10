@@ -1,5 +1,5 @@
 // 模拟层门面：createWorld 建局，step 推进一步。不依赖 DOM，可在 Node 里无画面运行。
-import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS } from '../data/index.js';
+import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, ENDLESS_REINFORCEMENTS, ENDGAMES } from '../data/index.js';
 import { createRng } from './rng.js';
 import { Grid } from './spatial.js';
 import { GENERATORS } from './mapgen.js';
@@ -17,6 +17,10 @@ import { platforms } from './systems/platforms.js';
 import { exile } from './systems/exile.js';
 import { upkeep } from './systems/damage.js';
 import { victory } from './systems/victory.js';
+import { comets, initComets } from './systems/comets.js';
+import { initAsteroids } from './systems/asteroids.js';
+import { ENDGAME_SYSTEMS } from './systems/endgames.js';
+import { setupSuperweapons, superweapons } from './systems/superweapon.js';
 import { strategic, squads, ships, resolveBrains } from './ai/index.js';
 
 // 给参战各方定名字和颜色，保证一局之内都不重复：同一势力出现多次时，每家名字后面加编号（I、II…），
@@ -37,8 +41,22 @@ function identities(ids) {
   });
 }
 
+// 按种子抽本局的终局机制（data/endgames.js）。用种子派生的独立随机流，不消耗主随机序列：
+// 抽到经典时整局与加入终局机制之前逐位一致。
+// 这一版可用的终局机制：没有标 off（data/endgames.js）
+const endgameOn = (id) => Object.hasOwn(ENDGAMES, id) && !ENDGAMES[id].off;
+
+export function drawEndgame(seed) {
+  const ids = Object.keys(ENDGAMES).filter((id) => endgameOn(id) && ENDGAMES[id].weight > 0);
+  let r = createRng(Math.imul((seed >>> 0) ^ 0x51ed2700, 0x9e3779b1) >>> 0).next() * ids.reduce((s, id) => s + ENDGAMES[id].weight, 0);
+  for (const id of ids) { r -= ENDGAMES[id].weight; if (r < 0) return id; }
+  return ids[ids.length - 1];
+}
+
 // ai：与 factions 同序的 AI 名字（见 ai/brains/index.js），缺省全用 default。
-export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ring', ai = null } = {}) {
+// endless：无间断模式（balance.endless）：没有终局决战、没有出局，增援改用 ENDLESS_REINFORCEMENTS 且可反复触发。
+// endgame：终局机制 id（data/endgames.js），不写或不认识就按种子抽；无间断模式不抽，固定为经典（它本身没有终局）。
+export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ring', ai = null, endless = false, endgame = null } = {}) {
   if (factions.length < 2) throw new Error('至少需要两个势力');
   const mapDef = MAPS[map];
   if (!mapDef) throw new Error(`未知地图：${map}`);
@@ -47,7 +65,7 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
   const cfg = BALANCE;
 
   const world = {
-    seed, rng, cfg, mapDef, dt: 1 / cfg.tickRate, tick: 0, time: 0,
+    seed, rng, cfg, mapDef, endless: !!endless, dt: 1 / cfg.tickRate, tick: 0, time: 0,
     size: m.size, cx: m.cx, cy: m.cy,
     factions: [], units: [], projectiles: [], beams: [], squads: [], events: [],
     nodes: m.nodes.map((n, i) => {
@@ -58,6 +76,8 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
     grid: new Grid(m.size, 300), pgrid: new Grid(m.size, 300), agrid: new Grid(m.size, 300),
     scratch: [], scratch2: [],
     nextId: 1, over: false, winner: -1, endTime: 0, finale: false, burning: false,
+    sides: factions.length,   // 真实参战方数；按方数取值的参数都读它，不读 factions.length
+    team: factions.map((_, i) => i),   // 阵营号，敌我判定见 relations.js
     timeline: [],
   };
   for (const a of m.asteroids) world.agrid.insert(a);
@@ -101,8 +121,16 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
   // 全场抽一条增援条件（放在建局的最后，不打乱前面的随机序列）；各势力只记自己是否已经用掉
   const conds = Object.keys(REINFORCEMENTS);
   const rid = conds[rng.int(conds.length)];
-  world.reinforce = { id: rid, cond: REINFORCEMENTS[rid] };
-  for (const F of world.factions) F.reinforce = { done: false, since: -1, at: 0 };
+  // 无间断模式也照样抽一次，保证两种模式下随机序列一致；抽到的条件不用，改用常驻的三条
+  world.reinforce = endless ? { id: 'endless', cond: null, conds: ENDLESS_REINFORCEMENTS } : { id: rid, cond: REINFORCEMENTS[rid] };
+  // since：条件开始连续成立的时刻（无间断模式按条件各记一个）；at：上一次增援到达的时刻；count：已来过几次
+  for (const F of world.factions) F.reinforce = { done: false, since: endless ? {} : -1, at: -Infinity, count: 0 };
+  initAsteroids(world);
+  initComets(world);   // 独立随机流，不动主随机序列
+  const eid = endless ? 'classic' : endgameOn(endgame) ? endgame : drawEndgame(seed);
+  world.endgame = { id: eid, def: ENDGAMES[eid], sys: ENDGAME_SYSTEMS[eid] || null };
+  setupSuperweapons(world);
+  world.endgame.sys?.setup?.(world, { brain: resolveBrains(null, 1)[0] });
   census(world);
   rebuildGrids(world);
   return world;
@@ -147,6 +175,7 @@ export function step(world) {
   orbits(world);
   platforms(world);
   rebuildGrids(world);
+  comets(world);
   weapons(world);
   projectiles(world);
   production(world);
@@ -155,6 +184,8 @@ export function step(world) {
   compact(world.units);
   compact(world.projectiles);
   exile(world);
+  superweapons(world);
+  world.endgame.sys?.step(world);
   victory(world);
 
   if (world.tick % world.cfg.stats.sampleEvery === 0 && !world.over) {

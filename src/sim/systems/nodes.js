@@ -72,6 +72,7 @@ export function nodes(world) {
       count++;
     }
     nd.contested = contested;
+    if (world.nodesFrozen) continue;   // 入侵停火期间不再抢节点
     if (contested || who < 0 || who === nd.owner) {
       if (!contested && nd.progress > 0) nd.progress = Math.max(0, nd.progress - step * 0.5);
       continue;

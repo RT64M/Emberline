@@ -22,6 +22,18 @@
 .sh-link:disabled { color: var(--ink-faint); cursor: default; }
 .sh-link:disabled::after { left: 50%; right: 50%; }
 
+/* 右上角的画面风格开关：一个暗字小标题 + 两个带图标的词；选中的那个字变亮，底下一道烬色细线滑过去（分段开关的滑块） */
+.sh-look { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); z-index: 2; display: flex; align-items: center; gap: 6px; }
+.sh-look > em { font-style: normal; font-size: 9.5px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--ink-faint); opacity: 0.8; }
+.sh-look .seg-thumb { top: auto; bottom: 3px; height: 1px; }
+.sh-look .seg-thumb::before { content: ""; position: absolute; inset: 0 10px 0 8px; background: var(--ember); box-shadow: 0 0 6px var(--ember); }
+.sh-look .seg-opt { font-size: 10px; color: var(--ink-faint); padding: 8px 8px 9px; gap: 7px; outline: none; transition: color 0.25s; }
+.sh-look .seg-opt span { letter-spacing: 0.34em; margin-right: -0.34em; text-transform: uppercase; }
+.sh-look .seg-opt:hover, .sh-look .seg-opt:focus-visible { color: var(--ink-dim); }
+.sh-look .seg-opt.on { color: var(--ink); }
+.sh-look .seg-opt:focus-visible span { text-decoration: underline dotted rgba(233, 228, 220, 0.4); text-underline-offset: 4px; }
+.sh-look .seg-ico { width: 12px; height: 12px; opacity: 0.75; transition: opacity 0.25s; }
+.sh-look .seg-opt.on .seg-ico { opacity: 1; }
 
 /* ── 主菜单：字标悬在线的上方，三个词落在线的下方 ── */
 .sh-home { position: absolute; inset: 0; transition: opacity 0.4s; animation: sh-in 1.6s ease-out both; }
@@ -101,3 +113,6 @@ html[lang="zh"] .sh-fac b { letter-spacing: 0.2em; }
 html[lang="zh"] .sh-note { font-size: 12.5px; }
 html[lang="zh"] .sh-src { font-size: 11px; }
 html[lang="zh"] .sh-opts .sh-link { font-size: 12px; letter-spacing: 0.08em; text-indent: 0; }
+html[lang="zh"] .sh-look > em { font-size: 11px; letter-spacing: 0.26em; }
+html[lang="zh"] .sh-look .seg-opt { font-size: 12px; }
+html[lang="zh"] .sh-look .seg-opt span { letter-spacing: 0.24em; margin-right: -0.24em; }

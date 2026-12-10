@@ -5,17 +5,20 @@ import { createSquad, joinSquad } from '../../../entities.js';
 import { clamp } from '../../../math.js';
 import { hostileStrength, interceptOrbit, orbitAt } from '../../kit.js';
 import { maxRevivals } from '../../../systems/exile.js';
+import { foe } from '../../../relations.js';
+import { plan as endgamePlan, pick as endgamePick } from './endgame.js';
 
 function chooseTarget(world, F, sq) {
+  if (endgamePick(world, F, sq)) return;   // 终局机制（星核、歼星、入侵）接管了这支编队
   const ac = world.cfg.ai, doc = F.def.doctrine, bias = doc.bias, oc = ac.objectives;
   const opening = world.time < ac.openingRaid;
   const routes = !opening && !world.finale && doc.convoy?.routes && F.ai.enemyMissileShare >= doc.convoy.missileShare ? doc.convoy.routes : null;
-  const embargo = world.factions.length > 2 && !opening ? doc.embargo : null;
+  const embargo = world.sides > 2 && !opening ? doc.embargo : null;
   const end = ac.endgame, finale = world.finale ? ac.finale : null;
   let maxStr = 1;
   // 停收后地盘不再代表可转成舰队的经济，合纵只按手里的战力判断。
   const nodeValue = finale ? 0 : ac.leaderNodeValue;
-  const profitValue = finale ? 0 : (ac.leaderProfitBySides?.[world.factions.length] ?? 0);
+  const profitValue = finale ? 0 : (ac.leaderProfitBySides?.[world.sides] ?? 0);
   let top = null, enemies = 0, topPower = 0, rest = F.strength + F.nodes * nodeValue +
     profitValue * Math.max(0, F.stats.valueKilled - F.stats.valueLost);
   for (const E of world.factions) {
@@ -27,12 +30,12 @@ function chooseTarget(world, F, sq) {
     else rest = Math.max(rest, power);
   }
   // 领先幅度平滑计分，避免战力稍过门槛就集体掉头。两方局不做合纵判断。
-  const multi = enemies >= 2, multiMatch = world.factions.length > 2;
+  const multi = enemies >= 2, multiMatch = world.sides > 2;
   const rawLead = multi ? clamp(((topPower - ac.leaderFloor) / Math.max(1, rest) - ac.leaderMargin) / ac.leaderSpan, 0, 1) : 0;
   // 单挑也需要把争地优势转成围攻；推进在决战前完成，收入与生产仍然照常。
   const siege = clamp((world.time - end.siegeFrom) / (end.siegeFull - end.siegeFrom), 0, 1);
   // 后期继续合纵，但不再因为一家暂时领先就全场跨图掉头，先完成已经打到门口的围攻。
-  const lead = rawLead * (1 - siege * (end.leaderRelaxBySides?.[world.factions.length] ?? end.leaderRelax));
+  const lead = rawLead * (1 - siege * (end.leaderRelaxBySides?.[world.sides] ?? end.leaderRelax));
   const docks = F.facs.filter((f) => f.alive && !f.building && f.def.nodeStructure).length;
   const support = multi ? world.factions.map(() => 0) : [];
   const guarded = new Set();
@@ -110,7 +113,7 @@ function chooseTarget(world, F, sq) {
         sc *= embargo.priority;
       }
       // 多方局：有人一家独大就先合力压它，否则先打弱者。两方局只有一个对手，这两项不起作用。
-      if (E === top && lead > 0) sc *= 1 + lead * ((ac.containLeaderBySides?.[world.factions.length] ?? ac.containLeader) - 1);
+      if (E === top && lead > 0) sc *= 1 + lead * ((ac.containLeaderBySides?.[world.sides] ?? ac.containLeader) - 1);
       else if (multi) sc *= 1 + (1 - lead) * ac.weakFirst * (1 - E.strength / maxStr);
       if (multi && E.ai.threat > 0 && E.ai.threatBy !== F.idx && E.ai.threatBy >= 0) sc *= ac.dogpile;
       if (unit) sc *= 1 + 0.5 * (1 - Math.min(1, E.ai.homeStr / (E.strength + 1)));  // 它的舰队不在家：趁虚而入
@@ -136,7 +139,8 @@ function chooseTarget(world, F, sq) {
     if (E.exile) {
       // 对方母星已毁、正在流亡：守住遗址不让它复国，顺手清掉剩下的设施；已有友军封锁时避免多队重复扎堆
       const denyMul = deniedExiles?.has(E.idx) ? sf.denyDuplicate : 1;
-      consider('deny', E.body.x, E.body.y, E.idx, bias.home * ac.denyRevival * denyMul, null, null, null);
+      const blockade = world.endless && world.sides === 2 ? world.cfg.endless.duelDenyRevivalMul : 1;
+      consider('deny', E.body.x, E.body.y, E.idx, bias.home * ac.denyRevival * denyMul * blockade, null, null, null);
       for (const fac of E.facs) consider('attack', fac.x, fac.y, E.idx, bias.facility * 0.95, fac, null, null);
       continue;
     }
@@ -164,6 +168,12 @@ function chooseTarget(world, F, sq) {
     // 防御平台：锚定的当作一座设施来拔；还在飞的更值得拦截
     for (const p of E.platforms) {
       if (p.alive) consider('attack', p.x, p.y, E.idx, facBias * ac.platformTarget * (p.plat.anchored ? 1 : ac.platformIntercept), p, null, null);
+    }
+    // Lv6 武器建筑：在建、充能、已充满的都值得拔，越接近开火越急
+    const sw = E.sw?.u;
+    if (sw?.alive) {
+      const S = E.sw, k = S.phase === 'ready' ? 1 : S.phase === 'charging' ? 0.5 + 0.5 * (world.time - S.at) / (S.until - S.at) : 0.4;
+      consider('attack', sw.x, sw.y, E.idx, facBias * ac.superweaponTarget * k, sw, null, null);
     }
   }
   const early = world.time < 120 ? 1.7 : 1;
@@ -235,7 +245,7 @@ function chooseTarget(world, F, sq) {
   }
   for (const es of world.squads) {
     // 刚集结的预备队也是战斗目标；否则会越过家门口的敌人才向远处打击队下令。
-    if (es.f === F.idx || (!finale && es.role !== 'strike') || es.dead || !es.members.length) continue;
+    if (!foe(world, es.f, F.idx) || (!finale && es.role !== 'strike') || es.dead || !es.members.length) continue;
     consider('intercept', es.cx, es.cy, es.f, fleetBias * 0.75 * (finale ? finale.fleetBias : 1), null, null, es);
   }
   if (best) {
@@ -252,9 +262,9 @@ function chooseTarget(world, F, sq) {
   } else sq.retargetAt = world.tick + ac.retargetEvery;
 }
 
-function orderDone(sq, F) {
+function orderDone(world, sq, F) {
   const o = sq.order;
-  if (o.type === 'attack') return !o.unit || !o.unit.alive || o.unit.f === F.idx;
+  if (o.type === 'attack') return !o.unit || !o.unit.alive || !foe(world, o.unit.f, F.idx);
   if (o.type === 'capture') return o.node.owner === F.idx;
   if (o.type === 'intercept') return !o.sq || o.sq.dead || !o.sq.members.length;
   return true;
@@ -287,6 +297,8 @@ export function think(world, F) {
   const ac = world.cfg.ai, doc = F.def.doctrine, ai = F.ai;
   const R = F.reserve;
   const strikes = world.squads.filter((s) => s.f === F.idx && s.role === 'strike' && !s.dead);
+  endgamePlan(world, F, strikes);
+  const eg = F.ai.eg;
 
   // 终局决战：所有人都知道不会再有新船了——取消回防与撤退，手里有什么就全部压上去
   const finale = world.finale;
@@ -337,14 +349,33 @@ export function think(world, F) {
         (sq.str < sq.launchStr * ac.retreat.below && local > sq.str * ac.retreat.outmatched)) { mergeInto(sq, R); continue; }
     }
     if (sq.str > sq.launchStr) sq.launchStr = sq.str;
-    if (orderDone(sq, F) || world.tick >= sq.retargetAt) chooseTarget(world, F, sq);
+    if (orderDone(world, sq, F) || world.tick >= sq.retargetAt || eg && (eg.all || eg.set.has(sq))) chooseTarget(world, F, sq);
+  }
+
+  // 援军到场：和预备队里能打的船合成一支反击编队立刻出征，家门口有敌情就先解围；出征后一段时间内不轻易撤
+  // （援军散进预备队按波次慢慢送出去时，多半被逐批吃掉，翻不了盘）
+  const rv = F.reinforce;
+  if (rv?.units && rv.at > (ai.reliefSeen ?? -Infinity)) {
+    ai.reliefSeen = rv.at;
+    const units = rv.units.filter((u) => u.alive);
+    for (const u of R.members) if (u.alive && u.ai.state !== 'retreat' && !units.includes(u)) units.push(u);
+    if (units.length) {
+      const str = units.reduce((s, u) => s + u.value * (u.hp / u.maxHp), 0);
+      const sq = launchSquad(world, F, units, str, 'relief');
+      if (ai.threat > 0) sq.order = { type: 'defend', x: ai.threatX, y: ai.threatY, unit: null, node: null, sq: null, tf: ai.threatBy };
+      sq.commitUntil = world.time + ac.relief.commit;
+      ai.lastLaunch = world.time;
+      world.events.push({ t: 'launch', f: F.idx, sq, tf: sq.order.tf, str });
+    }
   }
 
   // 出征：攒够一波就走；憋太久也强制走，保证一直有仗打
   const sf = doc.supplyFront;
   const reinforceSurge = sf && F.reinforce?.done && world.time - F.reinforce.at <= sf.reinforceWindow;
   // 决战里不再攒波次：预备队里有一艘算一艘，立刻出征
-  const wave = finale ? 0 : (doc.waveValue + (doc.waveGrowth * world.time) / 60) * (reinforceSurge ? sf.reinforceLaunchFrac : 1);
+  // 无间断单挑与收入一起封顶；否则舰队出征门槛每分钟上涨，最后攒够也出不去。
+  const waveAge = world.endless && world.sides === 2 ? Math.min(world.time, world.cfg.endless.growthUntil) : world.time;
+  const wave = finale ? 0 : (doc.waveValue + (doc.waveGrowth * waveAge) / 60) * (reinforceSurge ? sf.reinforceLaunchFrac : 1);
   const waited = world.time - ai.lastLaunch;
   const ready = [];
   let rs = 0;
@@ -353,7 +384,7 @@ export function think(world, F) {
     if ((finale || ai.threat <= 0) && ready.length) {
       const live = strikes.filter((s) => !s.dead && s.members.length);
       const vc = doc.vanguard;
-      const multiMap = world.factions.length > 2;
+      const multiMap = world.sides > 2;
       const maxStrikes = doc.maxStrikes + (multiMap && doc.multiExtraStrikes ? doc.multiExtraStrikes : 0);
       const vanCap = multiMap && vc.multiCount ? vc.multiCount : 1;
       const vans = live.filter((s) => s.tag === 'vanguard');

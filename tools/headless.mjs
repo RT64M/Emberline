@@ -6,6 +6,8 @@
 //   node tools/headless.mjs --ai mybot,default --runs 20          按势力顺序指定 AI（sim/ai/brains 里的名字），其余用法照旧
 //   node tools/headless.mjs --versus mybot,default --runs 2       两套 AI 对打：16 种势力组合 × runs 个种子 × 左右换边
 //   加 --trace 每 30 秒打印一行局势
+//   加 --endless 跑无间断模式（不会结束，配合 --max 指定跑多少秒）
+//   加 --endgame classic|core|invasion 指定终局机制（不写按种子抽）
 import { createWorld, step, hashWorld } from '../src/sim/world.js';
 import { FACTIONS, UNIT_DEFS } from '../src/data/index.js';
 import { tr } from '../src/i18n/lang.js';
@@ -20,10 +22,12 @@ const all = Object.keys(FACTIONS);
 const factions = n ? Array.from({ length: Number(n) }, (_, i) => all[i % all.length]) : opt('factions', 'helios,veil').split(',');
 const maxTime = Number(opt('max', 1500));
 const ai = opt('ai', null)?.split(',') ?? null;
+const endless = flag('endless');
+const endgame = opt('endgame', null);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function run(seed, factions, trace, brains = ai) {
-  const w = createWorld({ seed, factions, ai: brains });
+  const w = createWorld({ seed, factions, ai: brains, endless, endgame });
   let firstHit = 0, peakUnits = 0, peakProj = 0;
   const hulls = {};
   const H = (id) => (hulls[id] ||= { built: 0, lost: 0, killed: 0 });
@@ -43,9 +47,21 @@ function run(seed, factions, trace, brains = ai) {
         if (e.t === 'death' && e.u.prod) console.log(`  ${fmt(w.time)} ▼ ${tr(w.factions[e.u.f].short)} 失去${tr(e.u.def.name)}`);
         if (e.t === 'finale') console.log(`  ${fmt(w.time)} ☢ 终局决战：全场停产`);
         if (e.t === 'burn') console.log(`  ${fmt(w.time)} ☢ 母星开始自燃`);
+        if (e.t === 'reinforce') console.log(`  ${fmt(w.time)} ✚ ${tr(w.factions[e.f].short)} 增援 ${e.ships} 艘（${tr(e.cond.text)}）`);
+        if (e.t === 'exile') console.log(`  ${fmt(w.time)} ▼ ${tr(w.factions[e.f].short)} 母星陷落，流亡`);
+        if (e.t === 'restored') console.log(`  ${fmt(w.time)} ▲ ${tr(w.factions[e.f].short)} 复国`);
+        if (e.t === 'coreRise') console.log(`  ${fmt(w.time)} ◎ 星核升起`);
+        if (e.t === 'coreProgress') console.log(`  ${fmt(w.time)} ◎ ${tr(w.factions[e.f].short)} 星核进度 ${e.p * 100}%`);
+        if (e.t === 'swBuild') console.log(`  ${fmt(w.time)} ✦ ${tr(w.factions[e.f].short)} 开工建造 Lv6 武器`);
+        if (e.t === 'swLost') console.log(`  ${fmt(w.time)} ✦ ${tr(w.factions[e.f].short)} 的 Lv6 武器被摧毁（${e.phase}）`);
+        if (e.t === 'swFire') console.log(`  ${fmt(w.time)} ✦ ${tr(w.factions[e.f].short)} Lv6 开火：${e.mode === 'base' ? '重创 ' + tr(w.factions[e.to].short) + ' 母星' : '打舰队'}`);
+        if (e.t === 'invArrive') console.log(`  ${fmt(w.time)} ☣ 入侵者到达，总兵力 ${Math.round(e.total)}`);
+        if (e.t === 'invWave') console.log(`  ${fmt(w.time)} ☣ 入侵部队 ${e.n} 艘 → ${tr(w.factions[e.goal].short)}`);
+        if (e.t === 'invRage') console.log(`  ${fmt(w.time)} ☣ 入侵者狂暴${e.k ? ` ×${e.k}` : ''}`);
+        if (e.t === 'invMotherDown') console.log(`  ${fmt(w.time)} ☣ 母舰被击毁`);
       }
       if (w.tick % 900 === 0) {
-        console.log(`  ${fmt(w.time)} ` + w.factions.map((F) => F.alive
+        console.log(`  ${fmt(w.time)} ` + w.factions.filter((F) => !F.invader).map((F) => F.alive
           ? `${tr(F.short)} 战力${Math.round(F.strength)} 舰${F.ships} 设施${F.facs.length} 节点${F.nodes} 建造×${F.buildMul.toFixed(2)} 收入${F.income.toFixed(1)} 存款${Math.round(F.credits)} 母星${Math.round((F.home.hp / F.home.maxHp) * 100)}% ${F.ai.stance}`
           : `${tr(F.short)} ✖`).join(' | ') + ` | 弹药${w.projectiles.length}`);
       }
@@ -57,10 +73,12 @@ function run(seed, factions, trace, brains = ai) {
 
 function summary(r) {
   const { w } = r;
-  console.log(`种子 ${w.seed}｜${w.factions.map((F) => label(F.id, F.brain.id)).join(' vs ')}`);
-  console.log(`胜者：${w.winner >= 0 ? tr(w.factions[w.winner].name) : '未分胜负'}｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
+  console.log(`种子 ${w.seed}｜${w.factions.filter((F) => !F.invader).map((F) => label(F.id, F.brain.id)).join(' vs ')}`);
+  console.log(`终局：${tr(w.endgame.def.name)}｜胜者：${w.winner >= 0 ? tr(w.factions[w.winner].name) : '未分胜负'}（${w.endHow || '-'}）｜时长 ${fmt(w.time)}｜首次交火 ${r.firstHit.toFixed(1)}s`);
+  if (w.invasion) console.log(`入侵：${w.invasion.result || w.invasion.phase}｜得分 ` + w.factions.filter((F) => !F.invader).map((F) => `${tr(F.short)} ${F.score.toFixed(1)}（${F.invKills}）`).join(' '));
   console.log(`峰值：单位 ${r.peakUnits}，弹药 ${r.peakProj}｜${w.tick} 步用时 ${r.ms.toFixed(0)}ms（${(r.ms / w.tick).toFixed(3)} ms/步）`);
   for (const F of w.factions) {
+    if (F.invader) { console.log(`  ${tr(F.short)} 击毁${F.stats.kills} 伤害${Math.round(F.stats.dmg)}`); continue; }
     const s = F.stats;
     console.log(`  ${tr(F.short).padEnd(4, '　')} 建造${s.built} 损失${s.lost} 击毁${s.kills} 失去设施${s.facLost} 拦截${s.intercepts} 伤害${Math.round(s.dmg)}${F.alive ? '' : `  ✖ ${fmt(F.diedAt)}`}`);
   }

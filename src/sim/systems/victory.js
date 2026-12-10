@@ -1,4 +1,7 @@
 // 胜负：母星被毁即出局，残部溃散；只剩一方时结束。超时后进入「终局决战」：全场停产，打到只剩一家。
+// 无间断模式（world.endless）：没有母星剥蚀、决战与自燃；母星陷落一律进流亡（exile.js 里不限时、不限次数），没有人出局，对局永不结束。
+// 终局机制（data/endgames.js）：finale 为 false 的机制没有剥蚀、决战与自燃；机制可以让全场（world.lastStand）
+// 「母星没了舰队照打、不能复国」；world.holdEnd 时只剩一方也不结束，由机制自己调 endMatch 收场。入侵者（F.invader）不在这里判。
 import { canExile, beginExile } from './exile.js';
 
 // 破城赏金：母星被舰队击毁时立刻发给击毁者。不看对方存款——被打到家门口的势力通常早就把钱花光了。
@@ -8,14 +11,31 @@ function sack(world, F) {
   h.sacked = true;
   const K = world.factions[F.killedBy];
   if (!K.alive) return;
-  const amount = cq.bounty + cq.perLevel * F.tech.level + (cq.perMinute * world.time) / 60;
+  // 无间断单挑的赏金增长与收入一起封顶，不让同一方靠反复破城脱离经济上限。
+  const age = world.endless && world.sides === 2 ? Math.min(world.time, world.cfg.endless.growthUntil) : world.time;
+  const amount = cq.bounty + cq.perLevel * F.tech.level + (cq.perMinute * age) / 60;
   K.credits += amount;
   world.events.push({ t: 'bounty', f: K.idx, from: F.idx, amount });
+}
+
+// 统一的收场出口：how 是获胜方式（conquest 歼灭 / core 星核 / invasion 入侵排名），界面据此写结算页
+export function endMatch(world, winner, how) {
+  world.over = true;
+  world.winner = winner;
+  world.endTime = world.time;
+  world.endHow = how;
+  world.events.push({ t: 'over', winner, how });
 }
 
 export function victory(world) {
   if (world.over) return;
   const fin = world.cfg.finale;
+  if (world.endless) { for (const F of world.factions) if (F.alive && !F.home.alive && !F.exile) { sack(world, F); beginExile(world, F); } return; }
+  if (world.endgame.def.finale !== false) finale(world, fin);
+  eliminate(world);
+}
+
+function finale(world, fin) {
   if (world.time > fin.erodeFrom && !world.finale && world.tick % 30 === 0) {
     const k = 1 - Math.min(1, (world.time - fin.erodeFrom) / (fin.startAt - fin.erodeFrom));
     for (const F of world.factions) {
@@ -54,13 +74,15 @@ export function victory(world) {
       if (k >= 1) { u.hp = 0; u.alive = false; world.events.push({ t: 'death', u, by: -1, killer: null }); }
     }
   }
+}
 
+function eliminate(world) {
   let fell = false;
   for (const F of world.factions) {
-    if (!F.alive || F.home.alive) continue;
+    if (F.invader || !F.alive || F.home.alive) continue;
     // 用实际存活舰而不是半秒采样的造价战力；零造价的舰载机也有战斗力。
-    if (world.finale && world.units.some((u) => u.alive && !u.isStructure && u.f === F.idx)) {
-      // 终局决战：母星没了，舰队照样打——打到最后一艘才算出局，胜负由舰队决定而不是谁先偷掉家
+    if ((world.finale || world.lastStand) && world.units.some((u) => u.alive && !u.isStructure && u.f === F.idx)) {
+      // 终局决战（以及入侵造成的死战）：母星没了，舰队照样打——打到最后一艘才算出局，胜负由舰队决定而不是谁先偷掉家
       if (!F.homeless) { F.homeless = true; sack(world, F); world.events.push({ t: 'homeless', f: F.idx, by: F.killedBy }); }
       continue;
     }
@@ -88,15 +110,12 @@ export function victory(world) {
     F.credits = 0;
     world.events.push({ t: 'eliminated', f: F.idx, by: F.killedBy });
   }
-  if (!fell) return;
+  if (!fell || world.holdEnd) return;
 
-  const alive = world.factions.filter((F) => F.alive);
+  const alive = world.factions.filter((F) => F.alive && !F.invader);
   if (alive.length <= 1) {
-    world.over = true;
     // 同一步内全灭（一起烧光）：在最后倒下的几家里，按整局击毁的敌舰总值判
-    world.winner = alive.length ? alive[0].idx
-      : world.factions.filter((F) => F.diedAt === world.time).reduce((b, F) => (F.stats.valueKilled > b.stats.valueKilled ? F : b)).idx;
-    world.endTime = world.time;
-    world.events.push({ t: 'over', winner: world.winner });
+    endMatch(world, alive.length ? alive[0].idx
+      : world.factions.filter((F) => !F.invader && F.diedAt === world.time).reduce((b, F) => (F.stats.valueKilled > b.stats.valueKilled ? F : b)).idx, 'conquest');
   }
 }

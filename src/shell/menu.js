@@ -2,7 +2,7 @@
 import { FACTIONS, MAPS } from '../data/index.js';
 import { tr } from '../i18n/lang.js';
 import { S } from './text.js';
-import { SIDES, SPEEDS, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
+import { SIDES, SPEEDS, MODES, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
 
 const REPO_URL = 'https://github.com/RT64M/Emberline';
 const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;   // 触屏设备：指南里讲手势，不讲键盘
@@ -45,6 +45,7 @@ export function createMenu(root, cfg, { onStart }) {
     <div class="sh-row sh-maprow"><label>${S.setup.map}</label><div class="sh-opts sh-maps"></div></div>
     <div class="sh-row"><label for="sh-seed">${S.setup.seed}</label><div class="sh-seedbox"><input id="sh-seed" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${S.setup.seedHint}"><button class="sh-link sh-dice">${S.setup.dice}</button></div></div>
     <div class="sh-row"><label>${S.setup.speed}</label><div class="sh-opts sh-speeds"></div></div>
+    <div class="sh-row"><label>${S.setup.mode}</label><div class="sh-opts sh-modes"></div></div>
     <footer><button class="sh-link sh-back">${S.setup.back}</button><button class="sh-link sh-go">${S.setup.go}</button></footer>`;
   const q = (s) => setup.querySelector(s);
   const facRows = factionIds().map((id) => {
@@ -71,6 +72,8 @@ export function createMenu(root, cfg, { onStart }) {
     return { b, on: () => get() === v };
   });
   const speedBtns = opts(q('.sh-speeds'), SPEEDS, (v) => v + '×', () => cfg.speed, (v) => { cfg.speed = v; });
+  const modeBtns = opts(q('.sh-modes'), MODES, (m) => S.setup.modes[m], () => cfg.mode, (m) => { cfg.mode = m; });
+  modeBtns.forEach((s, i) => { s.b.title = S.setup.modeHint[MODES[i]]; });
   const mapBtns = opts(q('.sh-maps'), mapIds(), mapLabel, () => cfg.map, (id) => { cfg.map = id; });
   if (mapIds().length < 2) q('.sh-maprow').classList.add('hidden');   // 只有一张图时不占地方
   const seed = q('#sh-seed');
@@ -105,7 +108,7 @@ export function createMenu(root, cfg, { onStart }) {
     }
     q('.sh-count').textContent = ready() ? S.setup.sides(total, SIDES.max) : S.setup.needMore(SIDES.min);
     q('.sh-count').classList.toggle('warn', !ready());
-    for (const s of [...speedBtns, ...mapBtns]) s.b.classList.toggle('on', s.on());
+    for (const s of [...speedBtns, ...modeBtns, ...mapBtns]) s.b.classList.toggle('on', s.on());
     if (seed.value !== cfg.seed) seed.value = cfg.seed;
     bGo.disabled = iStart.disabled = !ready();
     sides.textContent = ready() ? lineupText(cfg) : S.setup.needMore(SIDES.min);

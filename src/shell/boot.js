@@ -5,7 +5,8 @@ import { createMenu } from './menu.js';
 import { loadConfig, saveConfig, toQuery, menuQuery, hasMatchParams } from './config.js';
 import { LANG } from '../i18n/lang.js';
 import { S } from './text.js';
-import '../ui/sound/engine.js';   // 尽早挂上首次手势唤醒
+import { loadMeshPref, saveMeshPref, meshAvailable } from '../render/look.js';
+import { createLookSwitch } from '../ui/lookswitch.js';
 
 const launch = () => import('../app/main.js');
 const toMenu = () => { window.location.href = window.location.pathname + menuQuery(); };   // 去掉对局参数重新打开，就回到封面
@@ -41,6 +42,23 @@ function showShell() {
   document.body.append(shell);
   const cover = createCover(canvas);
   cover.start();
+  // 右上角的画面风格开关：完整 3D 模型 / 几何图形，存下来带进对局（与对局控制条的开关、G 键是同一份偏好，见 render/look.js）。
+  // 这台机器画不了 3D 模型（没有可用的 WebGL，或 ?render=canvas）时不放：对局里也只有几何图形，控制条上同样不显示
+  const look = meshAvailable() && createLookSwitch({ text: S.look, on: loadMeshPref(), onChange: saveMeshPref });
+  if (look) {
+    const box = document.createElement('div');
+    box.className = 'sh-look';
+    const cap = document.createElement('em');
+    cap.textContent = S.look.caption;
+    cap.setAttribute('aria-hidden', 'true');
+    box.append(cap, look.el);
+    shell.append(box);
+  }
+  const onKey = (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
+    if (look && e.key.toLowerCase() === 'g') look.toggle();
+  };
+  window.addEventListener('keydown', onKey);
 
   createMenu(ui, loadConfig(), {
     onStart(cfg) {
@@ -54,6 +72,7 @@ function showShell() {
         try {
           await launch();
           mountBackLinks();
+          window.removeEventListener('keydown', onKey);
           shell.classList.add('sh-gone');
           setTimeout(() => { cover.stop(); shell.remove(); }, 800);
         } catch (e) {

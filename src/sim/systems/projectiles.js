@@ -1,6 +1,8 @@
 // 飞行中的弹药：炮弹直飞，导弹制导；与单位、小行星碰撞。
 import { angDiff, clamp, segDist2 } from '../math.js';
 import { applyDamage } from './damage.js';
+import { hitRock, blastRocks } from './asteroids.js';
+import { foe } from '../relations.js';
 
 const MAX_UNIT_RADIUS = 130;
 
@@ -12,7 +14,7 @@ function retarget(world, p) {
   const us = world.grid.query(p.x, p.y, r, world.scratch);
   let best = null, bd = r * r;
   for (const t of us) {
-    if (!t.alive || t.f === p.f || p.w.targets.indexOf(t.cls) < 0) continue;
+    if (!t.alive || !foe(world, t.f, p.f) || p.w.targets.indexOf(t.cls) < 0) continue;
     const dx = t.x - p.x, dy = t.y - p.y, d2 = dx * dx + dy * dy;
     if (d2 >= bd || Math.abs(angDiff(Math.atan2(dy, dx), p.rot)) > mc.seekCone) continue;
     bd = d2; best = t;
@@ -28,10 +30,11 @@ function detonate(world, p, hit) {
   if (w.blast) {
     const us = world.grid.query(p.x, p.y, w.blast + MAX_UNIT_RADIUS, world.scratch2);
     for (const t of us) {
-      if (!t.alive || t.f === p.f || t === hit) continue;
+      if (!t.alive || !foe(world, t.f, p.f) || t === hit) continue;
       const d = Math.hypot(t.x - p.x, t.y - p.y) - t.radius;
       if (d < w.blast) applyDamage(world, t, w.dmg * 0.5 * (1 - Math.max(0, d) / w.blast), w, owner);
     }
+    blastRocks(world, p.x, p.y, w.blast, w.dmg, p.f, null);
   }
   world.events.push({ t: 'impact', x: p.x, y: p.y, size: w.size, blast: w.blast || 0, f: p.f, sup: !!w.super });
 }
@@ -71,7 +74,7 @@ export function projectiles(world) {
     const us = world.grid.query(p.x, p.y, MAX_UNIT_RADIUS + step, world.scratch);
     let hit = null;
     for (const t of us) {
-      if (!t.alive || t.f === p.f) continue;
+      if (!t.alive || !foe(world, t.f, p.f)) continue;
       const rr = t.radius * 0.85 + p.w.size;
       if (segDist2(t.x, t.y, p.px, p.py, p.x, p.y) < rr * rr) { hit = t; break; }
     }
@@ -80,7 +83,15 @@ export function projectiles(world) {
     const as = world.agrid.query(p.x, p.y, 180, world.scratch);
     for (const a of as) {
       const dx = a.x - p.x, dy = a.y - p.y;
-      if (dx * dx + dy * dy < a.r * a.r * 0.8) { p.alive = false; world.events.push({ t: 'impact', x: p.x, y: p.y, size: p.w.size, blast: 0, f: p.f, rock: true }); break; }
+      if (a.dead || dx * dx + dy * dy >= a.r * a.r * 0.8) continue;
+      // 被小行星挡下：弹药消失，石头扣耐久（打穿就碎）；带溅射的弹头顺带波及附近的石头
+      const w = p.w;
+      p.alive = false;
+      world.events.push({ t: 'impact', x: p.x, y: p.y, size: w.size, blast: w.blast || 0, f: p.f, rock: true });
+      // 先结算周围已有的岩石，免得同一次爆炸又打到直击刚生出的碎块。
+      if (w.blast) blastRocks(world, p.x, p.y, w.blast, w.dmg, p.f, a);
+      hitRock(world, a, w.dmg, Math.atan2(p.vy, p.vx), p.f);
+      break;
     }
   }
 }

@@ -41,6 +41,8 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 ## 战场与机制
 
 - **动态公转星域**：母星、战略节点与小行星带均围绕星域中心公转，内圈疾驰、外圈缓行，星图格局与战略要冲随时间持续演进。每局按种子生成星域布局，中心区域可能出现高价值中继站、星域要塞或中央星港。
+- **小行星碎裂**：炮弹和导弹打在小行星上会留下发光的烬色裂纹，打穿后大石头裂成几块碎块向外飞散，碎块还能再被打碎；主战线附近的掩体会被一点点打掉。光束武器会穿过小行星，打不碎它们。
+- **彗星过境**：开局两分半到三分半之间来第一颗彗星，此后每隔两分钟左右再来一颗，横穿星域。入场前 8 秒播报来向，并在星图上标出航道。彗核扫过之处，舰船被撞开、重创甚至当场撞毁（小艇灵活能躲，主力舰笨重难避）；建筑被削去约三分之一船体，但不会被摧毁；小行星被撞碎，飞行中的弹药被一扫而空。彗星不会撞上母星；终局决战预告之后不再出现新的彗星（无间断模式没有决战，彗星一直会来）。
 - **五大战略节点**：派舰进入虚线圈即可争夺控制权，为势力提供关键加成：
   - **中继站**（菱形）：持续提供额外经济收入。
   - **前沿船台**（方括号）：在前线建立势力专属船台，直接扩充舰船生产线。
@@ -48,13 +50,21 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
   - **维修坞**（十字）：修复生效范围内的己方舰船。
   - **哨戒炮台**（三角）：建造势力专属防御炮台（轨道炮垒、孢子塔、棱镜塔或导弹阵地），并为范围内己方舰船提供 25% 减伤。
 - **科技研发与轨道防线**：各方自主分配收入用于扩军或科研，逐步解锁高阶战舰与三级防御平台。防御平台从母星起飞，可锚定在母星或己方节点外圈轨道构筑防线。
-- **战局增援**：每局随机激活一条全局增援条件（显示于界面右上角）。陷入劣势的势力一旦触发条件，即可获得一次跃迁舰队驰援。
+- **战局增援**：每局随机激活一条全局增援条件（显示于界面右上角）。陷入劣势的势力一旦触发条件，即可获得一次跃迁舰队驰援：跃迁点撕开一道裂隙，舰船拖着光迹逐艘冲出、急停到位。援军除了舰船，还带一笔等于舰队造价的资金，并在母星的空设施位上直接建起一座船坞（设施已满时折成资金）；援军和母星里待命的舰船合编成一支反击编队立即出征。
+- **Lv6 终极武器**：旗舰之后还有一级科技。研发完成后，势力可以花 1100 在母星外侧建造本家的终极武器，建成后第一次充能免费，之后每次充能花 650、45 秒；开火后冷却 50 秒。武器建筑本身可以被摧毁。AI 只在战线稳固、资金充足、局面僵持时才会走这一步，开火前比较两种用法哪种划算：
+  - **打舰队**：赫利俄斯「日冕长矛」沿一条 2800 长的条带贯穿；维尔「噬星孢潮」在一片孢云里分六跳持续侵蚀；辉晶「棱光裁决」点名范围内最值钱的九艘；灰烬「焦土齐射」四秒内把 42 发弹头砸进一片区域。舰级越大受伤越轻，旗舰只掉一小截。
+  - **打基地**：重创对手的母星（扣掉六成船体、打空护盾，但不会低于 8%，不直接摧毁），并重伤周围的设施。
+  建造、充能、就绪全场可见，几何与模型两种画面各有一套外形和特效。
 - **流亡与复国**：母星遭毁后，残存舰队会发起绝地反扑。在倒计时内夺回母星遗址，即可重建母星重返战局；反之则彻底覆灭。
 - **终局决战**：战局中后期恒星风暴将逐步剥离母星防护；进入终局决战后，全场经济、产线与科研全面停摆，所有幸存舰队倾巢而出，决出星域最后的归属。
+- **终局抽签**：除了终局决战，每局还会按种子抽一种强制结束的方式，开局写在右上角规则栏里：
+  - **经典**：只有终局决战。
+  - **星核争夺**：6:00 地图中心升起星核（5:30 预告）。占领圈里只有一方舰船时，这一方的进度上涨，圈里舰船越值钱涨得越快；敌对双方同在圈里则冻结，空圈不回落。各家进度分开累计，先占满的一方直接获胜，终局决战期间也照样有效。
+- **无间断模式**：在编排里把「模式」切到「无间断」。这个模式没有终局决战，也不抽终局机制，没有任何势力会出局：母星照样会陷落，但流亡不限时、复国不限次数。增援条件换成三条常驻条件：没有任何节点、生产设施全部被毁、母星船体低于三分之二。只要不是场上最强的一方，满足任一条就有一支舰队跃迁驰援，规模按最强对手的战力算，每隔 60 秒可以再来一次。战争会一直打下去。
 
 ## 战局编排与观战操作
 
-在封面菜单中选择 **开始 (`BEGIN`)** 可按当前阵容直接开战；进入 **编排 (`ARRANGE`)** 可自由配置 2–6 支参战势力（支持同势力内战，自动区分编号与配色）、指定随机种子与初始流速，或使用「对决 / 全员 / 随机」快捷预设。
+在封面菜单中选择 **开始 (`BEGIN`)** 可按当前阵容直接开战；进入 **编排 (`ARRANGE`)** 可自由配置 2–6 支参战势力（支持同势力内战，自动区分编号与配色）、指定随机种子、初始流速与模式（标准 / 无间断），或使用「对决 / 全员 / 随机」快捷预设。
 
 ### 观战快捷键
 
@@ -81,6 +91,8 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 | `factions` | `?factions=helios,veil,lumen` | 指定参战势力（`helios`、`veil`、`lumen`、`ash`，可重复） |
 | `n` | `?n=4` | 指定参战势力数量（2–6） |
 | `speed` | `?speed=4` | 初始流速 |
+| `mode` | `?mode=endless` | 无间断模式：没有终局决战，没有势力出局（缺省为标准模式） |
+| `endgame` | `?endgame=core` | 指定终局机制（`classic`、`core`），缺省按种子抽 |
 | `ai` | `?ai=mybot,default` | 按势力顺序指定各方使用的 AI（见下文「编写自己的 AI」），缺省为 `default` |
 | `lang` | `?lang=en` | 界面语言（`zh` 或 `en`） |
 | `render` | `?render=canvas` | 改用 Canvas 2D 绘图（默认用 WebGL，设备不支持时会自动改用 Canvas 2D；画面个别异常时可试） |
@@ -102,6 +114,8 @@ npm run build   # 重新生成独立的 index.html
 ```bash
 node tools/headless.mjs --seed 7 --factions helios,veil --trace
 node tools/headless.mjs --matrix --runs 10
+node tools/headless.mjs --n 4 --endless --max 3600 --trace   # 无间断模式跑一小时
+node tools/headless.mjs --n 4 --endgame core --trace     # 指定终局机制
 ```
 
 ## 编写自己的 AI
@@ -131,7 +145,7 @@ AI 只能操作自己势力的资源、单位与设施；不得使用 `Math.rand
 
 ## 许可证
 
-[MIT](LICENSE)。部分音效素材的来源和许可见 [CREDITS.md](CREDITS.md)。
+[MIT](LICENSE)。游戏里的声音全部由代码现场合成，不含第三方音频素材，见 [CREDITS.md](CREDITS.md)。
 
 ---
 
@@ -178,6 +192,8 @@ Every faction starts with small ships and unlocks stronger classes as its tech l
 ## Battlefield and Mechanics
 
 - **Orbiting star sector**: home planets, strategic nodes and asteroid belts all orbit the sector center, fast on the inner rings and slow on the outer ones, so the map and its chokepoints keep shifting. Each match generates its layout from a seed; the center may hold a high-value Relay, a Sector Citadel or a Central Starport.
+- **Shattering asteroids**: shells and missiles that strike an asteroid leave glowing ember cracks; once broken through, a large asteroid splits into fragments that fly apart and can be shattered again, so cover near the front line slowly gets shot away. Beam weapons pass through asteroids and cannot break them.
+- **Comet transits**: the first comet arrives between two and a half and three and a half minutes in, then another every two minutes or so, cutting straight across the sector. Eight seconds before it enters, its heading is announced and its lane is marked on the map. Ships in its path are knocked aside, badly damaged or destroyed outright (nimble small craft can dodge, capital ships rarely can); structures lose about a third of their hull but are never destroyed; asteroids are smashed and shots in flight are swept away. Comets never strike a home planet, and no new comet appears once the final battle has been announced (Endless mode has no final battle, so comets keep coming).
 - **Five strategic nodes**: send ships into the dashed circle to contest a node and gain a key bonus:
   - **Relay** (diamond): steady extra income.
   - **Forward Dock** (brackets): a faction-specific shipyard on the front line, adding a production line.
@@ -185,13 +201,21 @@ Every faction starts with small ships and unlocks stronger classes as its tech l
   - **Repair Dock** (cross): repairs friendly ships in range.
   - **Sentry Battery** (triangle): builds a faction-specific defense turret (Rail Bastion, Spore Tower, Prism Tower or Missile Battery) and gives friendly ships in range 25% damage reduction.
 - **Research and orbital defenses**: each faction splits its income between the fleet and research, unlocking higher-tier warships and three tiers of defense platforms. Platforms launch from the home planet and anchor in orbit around it or around friendly nodes.
-- **Reinforcements**: every match activates one random global reinforcement condition (shown at the top right). A faction that falls behind and meets the condition gets a one-time warp fleet.
+- **Reinforcements**: every match activates one random global reinforcement condition (shown at the top right). A faction that falls behind and meets the condition gets a one-time warp fleet: a rift tears open and the ships streak in one by one, braking hard into position. Besides ships, reinforcements bring credits equal to the fleet's cost and build a shipyard straight onto a free facility slot at the home planet (paid out as credits when every slot is taken); the new ships join the ready ships at home and sortie at once as a counterattack.
+- **Lv6 superweapons**: one more tech level sits beyond the flagship. Once it is researched, a faction can spend 1100 to build its own superweapon outside its home planet. The first charge after it is built is free; every later charge costs 650 and takes 45 seconds, and each shot is followed by a 50-second cooldown. The weapon itself can be destroyed. The AI only goes for it when its lines are steady, its coffers full and the war stalled, and before each shot it weighs which use pays off more:
+  - **Against fleets**: the Helios Corona Lance pierces a 2800-long strip; the Veil Devouring Bloom eats away at a spore cloud in six pulses; the Lumen Prism Verdict picks off the nine most valuable ships in range; the Ash Scorched Salvo drops 42 warheads on an area over four seconds. Bigger classes take less, and a flagship loses only a sliver.
+  - **Against a base**: cripples a rival home planet (strips 60% of its hull and all of its shield, but never below 8%, so it does not destroy it outright) and badly damages the facilities around it.
+  Building, charging and readiness are visible to everyone, and the geometric and model views each have their own look and effects for every weapon.
 - **Exile and restoration**: when a home planet is destroyed, its surviving fleet launches a last stand. Retake the ruins before the countdown ends to rebuild the home planet and rejoin the war; otherwise the faction is wiped out.
 - **Final battle**: in the mid-to-late game a stellar storm strips away home planet protection. Once the final battle begins, economy, production and research all stop, and every surviving fleet sorties to decide who owns the sector.
+- **Endgame draw**: besides the final battle, every match draws one more way to force an end from its seed, shown in the rules panel at top right:
+  - **Classic**: the final battle only.
+  - **Core Seizure**: a core rises at the center of the map at 6:00 (announced at 5:30). While only one side has ships in its circle, that side's progress fills, faster the more valuable the ships inside; rivals in the circle together freeze it, and an empty circle never drains. Each side fills its own bar, the first to fill it wins outright, and the core still counts during the final battle.
+- **Endless mode**: set Mode to Endless under Arrange. There is no final battle, no endgame draw, and no faction is ever knocked out: home planets still fall, but exile has no time limit and a faction can reclaim its home any number of times. Reinforcements switch to three standing conditions: no nodes held, all production facilities destroyed, or home planet hull below two thirds. Any side that is not the strongest gets a warp fleet as soon as one of them holds, sized against its strongest rival, and can get another every 60 seconds. The war never ends.
 
 ## Setting Up a Match and Spectating
 
-On the title menu choose **Begin** to start with the current lineup, or **Arrange** to configure 2–6 factions (mirror matches are allowed, with automatic numbering and colors), set the random seed and starting speed, or pick a preset: Duel, All or Random.
+On the title menu choose **Begin** to start with the current lineup, or **Arrange** to configure 2–6 factions (mirror matches are allowed, with automatic numbering and colors), set the random seed, starting speed and mode (Standard or Endless), or pick a preset: Duel, All or Random.
 
 ### Spectator Controls
 
@@ -218,6 +242,8 @@ Add these parameters to skip the title menu and jump straight into a match, hand
 | `factions` | `?factions=helios,veil,lumen` | Choose the factions (`helios`, `veil`, `lumen`, `ash`; repeats allowed) |
 | `n` | `?n=4` | Number of factions (2–6) |
 | `speed` | `?speed=4` | Starting speed |
+| `mode` | `?mode=endless` | Endless mode: no final battle and no faction is knocked out (default is standard) |
+| `endgame` | `?endgame=core` | Pick the endgame (`classic`, `core`); drawn from the seed by default |
 | `ai` | `?ai=mybot,default` | AI for each faction in order (see "Writing Your Own AI" below); defaults to `default` |
 | `lang` | `?lang=en` | UI language (`zh` or `en`) |
 | `render` | `?render=canvas` | Draw with Canvas 2D (WebGL is the default and falls back to Canvas 2D automatically when unsupported; try this if something looks off) |
@@ -239,6 +265,8 @@ Headless simulation (requires Node.js):
 ```bash
 node tools/headless.mjs --seed 7 --factions helios,veil --trace
 node tools/headless.mjs --matrix --runs 10
+node tools/headless.mjs --n 4 --endless --max 3600 --trace   # one hour of Endless mode
+node tools/headless.mjs --n 4 --endgame core --trace     # pick the endgame
 ```
 
 ## Writing Your Own AI
@@ -268,7 +296,7 @@ An AI may only act on its own faction's resources, units and structures. It must
 
 ## License
 
-[MIT](LICENSE). Sources and licenses of the sampled sound effects are listed in [CREDITS.md](CREDITS.md).
+[MIT](LICENSE). All in-game sound is synthesised live in code; no third-party audio is bundled, see [CREDITS.md](CREDITS.md).
 
 ---
 

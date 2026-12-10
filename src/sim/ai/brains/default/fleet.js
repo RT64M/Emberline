@@ -8,7 +8,7 @@ export function squad(world, sq) {
   const { dt } = world;
   const ms = sq.members, n = ms.length;
   const fc = world.cfg.ai.formation;
-  let active = 0, cruise = world.cfg.ai.cruiseBySides?.[world.factions.length] ?? world.cfg.ai.cruise;
+  let active = 0, cruise = world.cfg.ai.cruiseBySides?.[world.sides] ?? world.cfg.ai.cruise;
   const capture = sq.order.type === 'capture' && world.time >= world.cfg.ai.openingRaid;
   for (let j = 0; j < n; j++) {
     const u = ms[j];

@@ -3,7 +3,7 @@
 import { LANGS } from '../src/i18n/lang.js';
 import { TEXTS as GAME } from '../src/ui/i18n.js';
 import { TEXTS as SHELL } from '../src/shell/text.js';
-import { UNIT_DEFS, WEAPONS, FACTIONS, NODE_TYPES, REINFORCEMENTS, MAPS } from '../src/data/index.js';
+import { UNIT_DEFS, WEAPONS, FACTIONS, NODE_TYPES, REINFORCEMENTS, MAPS, ENDGAMES, SUPERWEAPONS } from '../src/data/index.js';
 
 const problems = [];
 
@@ -28,6 +28,7 @@ for (const [name, table] of [['ui/i18n', GAME], ['shell/text', SHELL]]) {
 const FIELDS = [
   ['单位', UNIT_DEFS, ['name']], ['武器', WEAPONS, ['name']], ['势力', FACTIONS, ['name', 'short', 'motto']],
   ['节点', NODE_TYPES, ['name', 'effect']], ['援军条件', REINFORCEMENTS, ['name', 'text']], ['地图', MAPS, ['name']],
+  ['终局机制', ENDGAMES, ['name']], ['Lv6 武器', SUPERWEAPONS, ['name']], ['入侵者', { invader: ENDGAMES.invasion.invader }, ['name', 'short', 'motto']],
 ];
 for (const [what, table, fields] of FIELDS) {
   for (const [id, def] of Object.entries(table)) {

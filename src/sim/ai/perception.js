@@ -1,3 +1,5 @@
+import { foe } from '../relations.js';
+
 // 局势感知：每次势力层思考前由调度器为每家算一遍，所有 AI 共用同一份情报。
 // 写入 F.ai 的 threat / threatX / threatY / threatBy / homeStr / enemyShare / enemyMissileShare / enemyRange。
 // 引擎也读其中的 threat（家门口告急时生产线赶工、增援条件判定），自写 AI 可以在此基础上再加工，但不要删掉这些字段。
@@ -18,7 +20,8 @@ export function assess(world, F) {
     const dx = u.x - F.home.x, dy = u.y - F.home.y;
     let near = dx * dx + dy * dy < hr2;
     if (u.f === F.idx) { if (near) homeStr += v; continue; }
-    if (!world.factions[u.f].alive) continue;
+    if (!foe(world, u.f, F.idx)) continue;
+    if (!world.factions[u.f].alive && !world.factions[u.f].invader) continue;
     share[u.cls] += u.value;
     total += u.value;
     // 统计敌军导弹占比与主炮最大射程，供防空/射程自适应排产参考

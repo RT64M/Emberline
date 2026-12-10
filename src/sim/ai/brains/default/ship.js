@@ -1,6 +1,7 @@
 // 默认 AI · 单舰战斗：选对手、按舰种的机动风格给出控制点、重伤撤去维修、护盾轮换、舰载机拴绳。
 // 开火由武器系统独立处理（各挂点自行索敌，会优先打 u.ai.focus）。
 import { segDist2 } from '../../../math.js';
+import { foe } from '../../../relations.js';
 import { joinSquad } from '../../../entities.js';
 import { interceptOrbit, formationSlot, cruiseFactor } from '../../kit.js';
 
@@ -67,7 +68,7 @@ function leash(ctl, c, r, target, range, holdEdge) {
 
 function beamApproach(u, t, world) {
   const aim = world.factions[u.f].def.doctrine.duelBeamLead;
-  const ahead = aim && world.factions.length === 2 && !t.isStructure &&
+  const ahead = aim && world.sides === 2 && !t.isStructure &&
     t.vx * (t.x - u.x) + t.vy * (t.y - u.y) > 0 &&
     t.mounts.some((m) => m.w.kind === 'missile' && m.w.range >= aim.missileReach);
   // 只对正拉开距离的导弹舰走切入线；已经接战或目标没后撤时沿用原来落点。
@@ -90,7 +91,7 @@ export const BEHAVIORS = {
   phalanx(u, t, d, R, side, world) {
     const pc = world.cfg.ai.phalanx;
     const screenGuns = world.factions[u.f].def.doctrine.duelScreenGuns;
-    if (screenGuns && world.factions.length === 2 && t.cls === 'S' && d <= R && !u.def.flagship) {
+    if (screenGuns && world.sides === 2 && t.cls === 'S' && d <= R && !u.def.flagship) {
       // 重轨不会打小艇；在已经接战时缩到能用副炮的位置，不让战列舰隔空陪着绕圈。
       let reach = 0;
       for (const m of u.mounts) if (m.w.targets.includes(t.cls)) reach = Math.max(reach, m.w.range);
@@ -319,8 +320,8 @@ export const BEHAVIORS = {
 };
 
 function captureCohesionOn(world, sq, cohesion) {
-  return cohesion && sq?.order.type === 'capture' && world.factions.length > 2 &&
-    world.factions.length <= cohesion.maxMatchSides && world.time >= world.cfg.ai.openingRaid;
+  return cohesion && sq?.order.type === 'capture' && world.sides > 2 &&
+    world.sides <= cohesion.maxMatchSides && world.time >= world.cfg.ai.openingRaid;
 }
 
 function findFocus(world, u) {
@@ -344,7 +345,7 @@ function findFocus(world, u) {
   const siege = sqFocus?.isHome && world.time >= end.siegeFrom;
   let best = null, bs = Infinity;
   for (const t of us) {
-    if (!t.alive || t.f === u.f) continue;
+    if (!t.alive || !foe(world, t.f, u.f)) continue;
     const pi = hunt.indexOf(t.cls);
     if (pi < 0) continue;
     const dx = t.x - u.x, dy = t.y - u.y;
@@ -386,7 +387,7 @@ function pickRepair(world, u, F) {
     if (d >= cost) continue;
     let danger = 0;
     for (const t of world.grid.query(nd.x, nd.y, r, world.scratch)) {
-      if (!t.alive || t.f === u.f) continue;
+      if (!t.alive || !foe(world, t.f, u.f)) continue;
       const dx = nd.x - t.x, dy = nd.y - t.y;
       if (dx * dx + dy * dy > r * r) continue;
       danger += t.isHome ? ac.homeGuardValue : t.value * (t.hp / t.maxHp);
@@ -405,7 +406,7 @@ export function ship(world, u, F) {
 
   // 重伤撤退：走最近安全的维修坞；没有就回母星维修圈，修好后归预备队。
   // 终局决战里没有修好再来的机会：不再撤退，已经在撤的也掉头归队。
-  if (!world.finale && ai.state !== 'retreat' && def.cls !== 'S' && u.hp < u.maxHp * 0.28 && time - u.lastHit < 2) {
+  if (!world.finale && !F.invader && ai.state !== 'retreat' && def.cls !== 'S' && u.hp < u.maxHp * 0.28 && time - u.lastHit < 2) {
     ai.state = 'retreat';
     ai.repairAt = 0;
     joinSquad(u, F.reserve);
@@ -432,7 +433,7 @@ export function ship(world, u, F) {
     }
   }
 
-  if ((tick + u.id * 7) % 15 === 0 || (ai.focus && (!ai.focus.alive || ai.focus.f === u.f))) findFocus(world, u);
+  if ((tick + u.id * 7) % 15 === 0 || (ai.focus && (!ai.focus.alive || !foe(world, ai.focus.f, u.f)))) findFocus(world, u);
   let t = ai.focus;
   u.ctl.face = NaN;
 

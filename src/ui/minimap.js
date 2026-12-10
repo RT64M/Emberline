@@ -1,4 +1,5 @@
 // 小地图：全局态势、谁在打谁、当前镜头范围；点击或拖动可移动镜头。
+import { COMET } from '../render/comet.js';
 // 档位标记：小型三角、中型矩形、大型五边形、主力六边形、旗舰圆形，一眼分出编队成色。新档位在这里加一项（键名同 data/tiers.js）。
 const ngon = (n, r) => (ctx, x, y) => {
   ctx.beginPath();
@@ -56,6 +57,16 @@ export function createMinimap(canvas, cam, director, app) {
       ctx.strokeRect(nd.x * k - r / 2, nd.y * k - r / 2, r, r);
     }
 
+    // 星核：占领圈，正在涨进度时换成那一家的颜色
+    const C = world.core;
+    if (C && (C.phase === 'open' || C.warned)) {
+      ctx.strokeStyle = C.holder >= 0 ? world.factions[C.holder].color : C.holder === -2 ? '#ff5a4a' : world.endgame.def.color;
+      ctx.globalAlpha = C.phase === 'open' ? 0.9 : 0.4 + 0.3 * Math.sin(world.time * 5);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(C.x * k, C.y * k, Math.max(4, C.r * k), 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     // 打击编队的去向
     ctx.lineWidth = 1;
     for (const sq of world.squads) {
@@ -77,12 +88,48 @@ export function createMinimap(canvas, cam, director, app) {
       else (TIER_MARK[u.def.tier] || TIER_MARK.small)(ctx, u.x * k, u.y * k);
     }
 
+    // 正在充能或已充满的 Lv6 武器：外面套一圈闪烁的环（充满后闪得更快）
+    for (const F of world.factions) {
+      const u = F.sw?.u;
+      if (!u?.alive || F.sw.phase !== 'charging' && F.sw.phase !== 'ready') continue;
+      ctx.strokeStyle = F.color;
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(world.time * (F.sw.phase === 'ready' ? 14 : 6));
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(u.x * k, u.y * k, 7, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     // 流亡势力的母星遗址：空心圈
     for (const F of world.factions) {
       if (!F.alive || !F.exile) continue;
       ctx.strokeStyle = F.color;
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(F.body.x * k, F.body.y * k, 5, 0, 6.283); ctx.stroke();
+    }
+
+    // 彗星：预告期画出航道虚线，进场后画彗核与一截彗尾
+    const c = world.comet;
+    if (c) {
+      const ex = c.ex * k, ey = c.ey * k, xx = (c.ex + c.dx * c.len) * k, xy = (c.ey + c.dy * c.len) * k;
+      if (c.phase === 'warn') {
+        ctx.strokeStyle = COMET.lane;
+        ctx.globalAlpha = 0.55 + 0.35 * Math.sin(world.time * 6);
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(xx, xy); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(ex, ey, 4, 0, 6.283); ctx.stroke();
+      } else {
+        const hx = c.x * k, hy = c.y * k, tl = Math.min(COMET.tailLen, Math.max(0, c.s)) * k;
+        ctx.strokeStyle = COMET.halo;
+        ctx.globalAlpha = 0.8;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - c.dx * tl, hy - c.dy * tl); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = COMET.core;
+        ctx.beginPath(); ctx.arc(hx, hy, 3.2, 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     // 镜头范围

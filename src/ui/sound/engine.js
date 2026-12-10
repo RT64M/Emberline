@@ -1,6 +1,5 @@
-// 声音引擎：封面与对局共用一个 AudioContext。管总线（音效 / 限幅）与素材加载。
+// 声音引擎：管声音设备、总线（音效 → 主音量 → 限幅）和音效开关。所有声音都是现场合成的，没有素材要加载。
 // 浏览器要求页面先有过用户手势才允许出声：有过就直接唤醒，没有就等第一次点击或按键。
-import { CLIPS } from './clips.js';
 
 // 混音参数集中在这里（可在控制台改 emberSound.MIX 试听）
 export const MIX = {
@@ -8,12 +7,11 @@ export const MIX = {
 };
 
 let ac = null, master = null, sfx = null;
-// 音效开关，记在本机（刷新、下次打开都沿用）
+// 音效开关记在本机（刷新、下次打开都沿用）
 const STORE = 'emberline.sound';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })();
 let on = saved.sfx !== false;
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ sfx: on })); } catch (e) { /* 存不了就只管这一次 */ } };
-const loads = {};
 
 function init() {
   ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -30,32 +28,7 @@ function init() {
   sfx = ac.createGain();
   sfx.gain.value = on ? 1 : 0;
   sfx.connect(master);
-  for (const key of Object.keys(CLIPS)) load(key);
 }
-
-function bytesOf(key) {
-  const b64 = window.EMBER_AUDIO && window.EMBER_AUDIO[key];
-  if (b64) {
-    const s = atob(b64), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    return Promise.resolve(u.buffer);
-  }
-  return fetch(CLIPS[key].src).then((r) => { if (!r.ok) throw new Error(`${r.status} ${CLIPS[key].src}`); return r.arrayBuffer(); });
-}
-
-// 解码一份素材 { buffer }
-function load(key) {
-  if (loads[key]) return loads[key];
-  loads[key] = bytesOf(key)
-    .then((bytes) => new Promise((ok, fail) => ac.decodeAudioData(bytes, ok, fail)))
-    .then((buffer) => ({ buffer }))
-    .catch((e) => { console.warn('声音素材加载失败', key, e); return null; });
-  return loads[key];
-}
-
-// 已解码好的素材，没好返回 null（音效拿不到就退回合成音）
-const ready = {};
-function track(key) { if (!(key in ready)) { ready[key] = null; load(key).then((c) => { ready[key] = c; }); } return ready[key]; }
 
 // 唤醒声音设备；只能在有过用户手势之后调用
 export function wake() {
@@ -94,7 +67,6 @@ export const sound = {
   get live() { return on && !!ac && ac.state === 'running'; },
   get ctx() { return ac; },
   get bus() { return sfx; },
-  clip: track,
 };
 
 if (typeof window !== 'undefined') window.emberSound = { MIX, sound };

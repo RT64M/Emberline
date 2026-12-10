@@ -2,12 +2,14 @@
 // 传进来的名字都已经是当前语言的字符串。
 import { tr } from '../i18n/lang.js';
 
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 const zh = {
   title: '烬线', subtitle: 'EMBERLINE',
   seed: '种子', strength: '战力', ships: '舰船', facilities: '设施', income: '收入', credits: '资金', perSec: '/秒', nodes: '节点',
   stance: { attack: '进攻', defend: '回防', muster: '集结' },
   eliminated: '已覆灭', dead: (name) => `${name}（已覆灭）`,
-  exile: (pct, secs) => (pct > 0 ? `流亡 · 复国 ${pct}%` : `流亡 · 剩 ${secs} 秒`),
+  exile: (pct, secs) => (pct > 0 ? `流亡 · 复国 ${pct}%` : Number.isFinite(secs) ? `流亡 · 剩 ${secs} 秒` : '流亡 · 待复国'),   // 无间断模式不限时
   tech: {
     lab: '研发', done: '科技已满',
     funding: (tier, pct, share) => `筹款 ${tier} ${pct}% · 投入收入 ${share}%`,
@@ -19,15 +21,36 @@ const zh = {
   camHint: '返回导演镜头 (A)',
   shot: {
     fleet: '舰队调动', overview: '全局', fronts: '多线交战', finale: '终局', battle: '交战',
-    clash: '主力会战', siege: '母星告急', fall: '母星陷落', exile: '复国之战', reinforce: '援军抵达',
+    clash: '主力会战', siege: '母星告急', fall: '母星陷落', exile: '复国之战', reinforce: '援军抵达', comet: '彗星过境', core: '星核争夺', superweapon: '终极武器', invasion: '外敌入侵',
     hero: (name) => `特写 · ${name}`, debut: (name) => `旗舰登场 · ${name}`,
   },
   sound: { on: '音效 开', off: '音效 关' },
+  look: { mesh: '模型', flat: '几何', title: '画面：完整 3D 模型 / 几何图形（G）' },
   touch: { flagship: '看旗舰', overview: '全局' },   // 触屏上替代 F / 0 键的按钮
   newGame: '新的一局 (N)', replay: '重放本局 (R)',
   structure: '设施',
-  reinforce: { rule: '本局增援', note: '非最强方满足即来，每家一次', ready: '增援 待命', used: '增援 已到' },
-  tier: { small: '小型舰', medium: '中型舰', large: '大型舰', capital: '主力舰', flagship: '旗舰' },
+  reinforce: { rule: '本局增援', note: '非最强方满足即来，每家一次', ready: '增援 待命', used: '增援 已到', cooling: (n) => `增援 冷却 ${n} 秒` },
+  // 无间断模式：规则栏把几条常驻条件都列出来
+  endless: { rule: '无间断', name: '常驻增援', or: '，或', note: (n) => `非最强方满足任一条即来，可反复，间隔 ${n} 秒` },
+  // 方位按屏幕：东为右、北为上，顺时针从东开始
+  comet: { eta: (n) => `彗星 ${n}`, dirs: ['东', '东南', '南', '西南', '西', '西北', '北', '东北'] },
+  // 终局机制（data/endgames.js）：右上角规则栏、卡片状态、播报、横幅、结算页
+  eg: {
+    rule: '本局终局',
+    text: {
+      classic: () => '只有终局决战',
+      core: (d) => `${mmss(d.openAt)} 中心升起星核，圈内只有一方时它的进度上涨，先占满者获胜`,
+      invasion: (d) => `${mmss(d.arriveAt)} 外敌入侵，全场停火联手迎敌，按击毁得分排名，打到一方全灭为止`,
+    },
+    coreIn: (n) => `星核 ${mmss(n)} 后升起`, coreHeld: '星核争夺中', coreFrozen: '星核 冻结（多方在圈内）', coreEmpty: '星核 无人占领',
+    // Lv6 终极武器（势力卡状态行）
+    swBuilding: (w, p) => `${w} 建造 ${p}%`, swCharging: (w, p, n) => `${w} 充能 ${p}% · ${n} 秒`, swReady: (w) => `${w} 就绪`,
+    invIn: (n) => `入侵 ${mmss(n)} 后到达`, invLeft: (n) => `入侵者 剩 ${n} 艘`, invRage: (k) => `入侵者 狂暴 ×${k}`, score: '得分',
+    how: { conquest: '歼灭对手', core: '占领星核', invasion: '入侵得分第一' },
+    invResult: { repelled: '入侵已被击退', overrun: '星域沦陷' },
+    rankCols: ['排名', '势力', '得分', '击毁入侵舰'],
+  },
+  tier: { small: '小型舰', medium: '中型舰', large: '大型舰', capital: '主力舰', flagship: '旗舰', superweapon: 'Lv6 终极武器' },
   target: { P: '来袭导弹', none: '—' },
   kills: '击毁', hull: '船体', shield: '护盾',
   feed: {
@@ -40,10 +63,11 @@ const zh = {
     rolled: (f, name) => `${f} 的${name}下线`,
     out: (f, by) => `${f} 覆灭${by ? `，击毁者 ${by}` : ''}`,
     tech: (f, tier, ships) => `${f} 解锁${tier}：${ships.join('、')}`,
-    exile: (f, by, secs) => `${f} 母星被 ${by} 击毁，残部回防，${secs} 秒内夺回即可复国`,
-    restored: (f, by, n) => `${f} 复国成功，向 ${by} 交出资金 ${n}`,
+    exile: (f, by, secs) => `${f} 母星被${by ? ` ${by} ` : ''}击毁，残部回防，${Number.isFinite(secs) ? `${secs} 秒内` : ''}夺回即可复国`,
+    restored: (f, by, n) => (by ? `${f} 复国成功，向 ${by} 交出资金 ${n}` : `${f} 复国成功`),
     reinforce: (f, why, n) => `${f} 获得增援 ${n} 艘（${why}）`,
     bounty: (f, from, n) => `${f} 缴获 ${from} 的资金 ${n}`,
+    cometDone: (w, h, r) => (w || h || r ? `彗星过境：${[w && `撞毁舰船 ${w} 艘`, h && `撞伤 ${h} 个单位`, r && `撞碎小行星 ${r} 颗`].filter(Boolean).join('，')}` : '彗星过境，无一受损'),
   },
   banner: {
     out: (f) => `${f} 覆灭`,
@@ -52,15 +76,26 @@ const zh = {
     reinforce: (f, n) => `${f} 增援抵达 — ${n} 艘`,
     flagship: (f) => `${f} 旗舰下线`,
     finaleSoon: (n) => `${n} 秒后终局决战 — 届时全场停产`,
+    cometSoon: (dir, n) => `彗星将在 ${n} 秒后从${dir}方闯入星域`,
     finale: '终局决战 — 生产线全部停摆，全军出击',
     burn: '全场开始自燃 — 尽快分出胜负',
     homeless: (f) => `${f} 母星陷落 — 残部死战到底`,
+    coreSoon: (n) => `星核将在 ${n} 秒后从地图中心升起`, coreRise: '星核升起 — 独占中心即可夺取胜利',
+    coreProgress: (f, p) => `${f} 星核进度 ${p}%`, coreSeized: (f) => `${f} 夺取星核`,
+    swBuild: (f, w) => `${f} 开工建造终极武器「${w}」`,
+    swCharge: (f, w, n, free) => `${f} 的${w}开始充能${free ? '（首次免费）' : ''} — ${n} 秒后就绪`,
+    swReady: (f, w) => `${f} 的${w}充能完毕`,
+    swFleet: (f, w) => `${f} 的${w}轰击敌方舰队`, swBase: (f, w, e) => `${f} 的${w}重创 ${e} 的母星`,
+    swLost: (f, w) => `${f} 的${w}被摧毁`,
+    invSoon: (n) => `外敌将在 ${n} 秒后闯入星域`, invArrive: '外敌入侵 — 全场停火，联手迎敌',
+    invMain: (f) => `入侵母舰出现，直扑 ${f}`, invRage: (k) => (k > 1 ? `入侵者狂暴 ×${k}` : '入侵者开始狂暴'),
+    invMotherDown: (f) => (f ? `${f} 击沉入侵母舰` : '入侵母舰被击沉'), invEnd: { repelled: '入侵被击退', overrun: '星域沦陷' },
     start: (names) => names.join('  ·  '),
   },
   end: {
     win: (f) => `${f} 获胜`, duration: '时长',
     cols: ['势力', '建造', '损失', '击毁', '失去设施', '拦截导弹', '造成伤害'],
-    chart: '战力曲线',
+    chart: '战力曲线', how: (h) => `获胜方式：${h}`,
   },
   help: '拖动平移 · 滚轮缩放 · 点击舰船跟随 · 空格暂停 · 1–5 调速 · F 看旗舰 · A 导演镜头',
 };
@@ -70,7 +105,7 @@ const en = {
   seed: 'Seed', strength: 'Power', ships: 'Ships', facilities: 'Yards', income: 'Income', credits: 'Credits', perSec: '/s', nodes: 'Nodes',
   stance: { attack: 'Attacking', defend: 'Defending', muster: 'Mustering' },
   eliminated: 'Eliminated', dead: (name) => `${name} (eliminated)`,
-  exile: (pct, secs) => (pct > 0 ? `Exiled · reclaiming ${pct}%` : `Exiled · ${secs}s left`),
+  exile: (pct, secs) => (pct > 0 ? `Exiled · reclaiming ${pct}%` : Number.isFinite(secs) ? `Exiled · ${secs}s left` : 'Exiled · awaiting reclaim'),
   tech: {
     lab: 'Research', done: 'Tech complete',
     // 卡片窄时这一行会被截断，所以把档位和进度放在最前面
@@ -83,15 +118,32 @@ const en = {
   camHint: 'Back to director (A)',
   shot: {
     fleet: 'Fleet movement', overview: 'Overview', fronts: 'Multiple fronts', finale: 'Endgame', battle: 'Battle',
-    clash: 'Major clash', siege: 'Homeworld siege', fall: 'Homeworld fall', exile: 'Reclamation', reinforce: 'Reinforcements',
+    clash: 'Major clash', siege: 'Homeworld siege', fall: 'Homeworld fall', exile: 'Reclamation', reinforce: 'Reinforcements', comet: 'Comet pass', core: 'Core seizure', superweapon: 'Superweapon', invasion: 'Invasion',
     hero: (name) => `Close-up · ${name}`, debut: (name) => `Debut · ${name}`,
   },
   sound: { on: 'Sound on', off: 'Sound off' },
+  look: { mesh: 'Models', flat: 'Shapes', title: 'Look: full 3D models or flat shapes (G)' },
   touch: { flagship: 'Flagships', overview: 'Overview' },
   newGame: 'New match (N)', replay: 'Replay (R)',
   structure: 'Structure',
-  reinforce: { rule: 'Reinforcements', note: 'Once per side · never to the strongest', ready: 'Aid ready', used: 'Aid arrived' },
-  tier: { small: 'Light', medium: 'Medium', large: 'Heavy', capital: 'Capital', flagship: 'Flagship' },
+  reinforce: { rule: 'Reinforcements', note: 'Once per side · never to the strongest', ready: 'Aid ready', used: 'Aid arrived', cooling: (n) => `Aid in ${n}s` },
+  endless: { rule: 'Endless', name: 'Standing aid', or: ', or ', note: (n) => `Any one condition · never to the strongest · repeats every ${n}s` },
+  comet: { eta: (n) => `COMET ${n}`, dirs: ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'] },
+  eg: {
+    rule: 'Endgame',
+    text: {
+      classic: () => 'Final battle only',
+      core: (d) => `A core rises at the center at ${mmss(d.openAt)}; it fills for whoever holds it alone — first to fill wins`,
+      invasion: (d) => `Invaders arrive at ${mmss(d.arriveAt)}; all sides cease fire and fight them together — ranked by kill score, to the last ship`,
+    },
+    coreIn: (n) => `Core rises in ${mmss(n)}`, coreHeld: 'Core contested', coreFrozen: 'Core frozen (rivals inside)', coreEmpty: 'Core unheld',
+    swBuilding: (w, p) => `${w} building ${p}%`, swCharging: (w, p, n) => `${w} ${p}% · ${n}s`, swReady: (w) => `${w} ready`,
+    invIn: (n) => `Invaders in ${mmss(n)}`, invLeft: (n) => `${n} invaders left`, invRage: (k) => `Invaders enraged ×${k}`, score: 'Score',
+    how: { conquest: 'by conquest', core: 'by seizing the core', invasion: 'top invasion score' },
+    invResult: { repelled: 'Invasion repelled', overrun: 'Sector overrun' },
+    rankCols: ['Rank', 'Faction', 'Score', 'Invaders killed'],
+  },
+  tier: { small: 'Light', medium: 'Medium', large: 'Heavy', capital: 'Capital', flagship: 'Flagship', superweapon: 'Lv6 superweapon' },
   target: { P: 'Incoming missile', none: '—' },
   kills: 'Kills', hull: 'Hull', shield: 'Shield',
   feed: {
@@ -104,10 +156,11 @@ const en = {
     rolled: (f, name) => `${f} — ${name} launched`,
     out: (f, by) => `${f} eliminated${by ? ` by ${by}` : ''}`,
     tech: (f, tier, ships) => `${f} unlocked ${tier}: ${ships.join(', ')}`,
-    exile: (f, by, secs) => `${f} lost its home world to ${by} — ${secs}s for its fleets to retake it`,
-    restored: (f, by, n) => `${f} restored, paying ${by} ${n} credits`,
+    exile: (f, by, secs) => `${f} lost its home world${by ? ` to ${by}` : ''} — ${Number.isFinite(secs) ? `${secs}s for its fleets` : 'its fleets turn back'} to retake it`,
+    restored: (f, by, n) => (by ? `${f} restored, paying ${by} ${n} credits` : `${f} restored`),
     reinforce: (f, why, n) => `${f} reinforced with ${n} ships (${why})`,
     bounty: (f, from, n) => `${f} seized ${n} credits from ${from}`,
+    cometDone: (w, h, r) => (w || h || r ? `Comet passed: ${[w && `${w} ship${w > 1 ? 's' : ''} wrecked`, h && `${h} unit${h > 1 ? 's' : ''} hit`, r && `${r} asteroid${r > 1 ? 's' : ''} shattered`].filter(Boolean).join(', ')}` : 'Comet passed without a hit'),
   },
   banner: {
     out: (f) => `${f} eliminated`,
@@ -116,15 +169,26 @@ const en = {
     reinforce: (f, n) => `${f} reinforced — ${n} ships`,
     flagship: (f) => `${f} flagship launched`,
     finaleSoon: (n) => `Final battle in ${n}s — all production will halt`,
+    cometSoon: (dir, n) => `Comet inbound from the ${dir} in ${n}s`,
     finale: 'Final battle — production halted, all fleets attack',
     burn: 'Everything is burning — finish it',
     homeless: (f) => `${f} home world fallen — fleets fight to the last`,
+    coreSoon: (n) => `A core rises at the center in ${n}s`, coreRise: 'The core has risen — hold the center alone to win',
+    coreProgress: (f, p) => `${f} holds ${p}% of the core`, coreSeized: (f) => `${f} seizes the core`,
+    swBuild: (f, w) => `${f} begins building the ${w}`,
+    swCharge: (f, w, n, free) => `${f}'s ${w} is charging${free ? ' (first charge free)' : ''} — ready in ${n}s`,
+    swReady: (f, w) => `${f}'s ${w} is fully charged`,
+    swFleet: (f, w) => `${f}'s ${w} strikes an enemy fleet`, swBase: (f, w, e) => `${f}'s ${w} cripples ${e}'s home world`,
+    swLost: (f, w) => `${f}'s ${w} destroyed`,
+    invSoon: (n) => `Invaders breach the sector in ${n}s`, invArrive: 'Invasion — all sides cease fire to face it',
+    invMain: (f) => `Invader mothership inbound on ${f}`, invRage: (k) => (k > 1 ? `Invaders enraged ×${k}` : 'Invaders grow enraged'),
+    invMotherDown: (f) => (f ? `${f} downs the mothership` : 'Mothership destroyed'), invEnd: { repelled: 'Invasion repelled', overrun: 'Sector overrun' },
     start: (names) => names.join('  ·  '),
   },
   end: {
     win: (f) => `${f} wins`, duration: 'Duration',
     cols: ['Faction', 'Built', 'Lost', 'Kills', 'Yards lost', 'Missiles shot down', 'Damage dealt'],
-    chart: 'Fleet power',
+    chart: 'Fleet power', how: (h) => `Won ${h}`,
   },
   help: 'Drag to pan · Scroll to zoom · Click a ship to follow · Space to pause · 1–5 speed · F flagships · A director',
 };

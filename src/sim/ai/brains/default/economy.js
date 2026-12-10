@@ -4,10 +4,12 @@ import { TIERS, UNIT_DEFS, WEAPONS } from '../../../../data/index.js';
 import { facilitySlotPos, buildFacility } from '../../../entities.js';
 import { hostileStrength } from '../../kit.js';
 import { bestPlatform, freePlatformSlot, deployPlatform } from '../../../systems/platforms.js';
+import { think as superweaponThink } from './superweapon.js';
 
 // 每次势力层思考调用一次（流亡与出局时不调）。决战里生产线停摆，只剩研发比例与工厂舰进退。
 export function think(world, F) {
   chooseTechShare(world, F);
+  superweaponThink(world, F);   // Lv6 终极武器：研发门槛、建造、充能、开火（决战中照样可以充能开火）
   if (!world.finale) {
     expand(world, F);
     produce(world, F);
@@ -97,8 +99,8 @@ function produce(world, F) {
   // 设施不足时留出一半重建款；配置了主动扩建目标的势力在安全期也预留扩建款，避免产能长期落后
   const wantExpand = eg && nHome < targetFacs && world.time >= eg.after && F.ai.threat <= 0 &&
     !F.facs.some((f) => f.building && !f.def.nodeStructure);
-  const hold = nHome < F.def.facilities ? facCost * world.cfg.ai.invest.rebuildHold
-    : wantExpand ? facCost * eg.hold : 0;
+  const hold = (nHome < F.def.facilities ? facCost * world.cfg.ai.invest.rebuildHold
+    : wantExpand ? facCost * eg.hold : 0) + (F.ai.swHold || 0);   // swHold：为 Lv6 武器的建造或充能存的钱（ai/brains/default/superweapon.js）
   for (const fac of F.facs) {
     if (fac.building) continue;
     for (const s of fac.prod.slots) {
@@ -191,7 +193,7 @@ function fortify(world, F) {
   const cost = UNIT_DEFS[id].cost;
   // 非紧急防守时，不能截胡当前正在攒钱的主力舰/旗舰订单，免得昂贵舰船派系反复把存款花在平台上
   const wantHold = F.ai.threat <= 0 && F.ai.want ? UNIT_DEFS[F.ai.want].cost * (fc.wantHold ?? 0) : 0;
-  if (F.credits < Math.max(cost * (F.ai.threat > 0 ? fc.alertReserve : fc.reserve), cost + wantHold)) return;
+  if (F.credits < Math.max(cost * (F.ai.threat > 0 ? fc.alertReserve : fc.reserve), cost + wantHold + (F.ai.swHold || 0))) return;
   let node = null, slot = -1;
   if (F.ai.threat <= 0 && home >= fc.homeFirst && forward < fc.forward) {
     let best = 0;
@@ -269,7 +271,8 @@ function chooseTechShare(world, F) {
   let mode;
   const fin = world.cfg.finale;
   // 决战前夕立项的研发来不及用上，把钱留给造舰
-  if (!F.tech.current || F.tech.current.started || world.time > fin.startAt - world.cfg.ai.finale.prepLead) mode = null;                 // 没东西可研发，或已立项只等时间
+  const prep = !world.endless && world.endgame.def.finale !== false && world.time > fin.startAt - world.cfg.ai.finale.prepLead;
+  if (!F.tech.current || F.tech.current.started || prep) mode = null;
   else if (ai.threat > 0) mode = 'defend';
   else if (F.credits > tc.flushCredits) mode = 'flush';
   else if (F.strength < top * tc.behindRatio) mode = 'behind';

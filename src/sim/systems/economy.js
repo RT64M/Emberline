@@ -1,7 +1,8 @@
 // 收入：母星基础 + 占领的中继站，随时间升级。
 export function economy(world) {
   const e = world.cfg.economy;
-  const growth = 1 + (e.growthPerMin * world.time) / 60;
+  // 无间断模式下增长封顶：否则收入一直涨，舰船越积越多
+  const growth = 1 + (e.growthPerMin * (world.endless ? Math.min(world.time, world.cfg.endless.growthUntil) : world.time)) / 60;
   for (const F of world.factions) {
     if (!F.alive) continue;
     if (F.exile) { F.income = 0; continue; }   // 流亡期间没有收入

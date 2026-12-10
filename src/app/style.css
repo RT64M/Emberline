@@ -91,6 +91,23 @@ b { font-weight: 600; }
 .btn.sp { min-width: 36px; font-variant-numeric: tabular-nums; }
 .btn.cam.on { background: rgba(255, 255, 255, 0.1); color: var(--text); }
 .btn.cam:not(.on) { color: #ffd27a; border-color: rgba(255, 210, 122, 0.4); }
+/* 分段开关（ui/segmented.js）：等宽的几段排成一条，选中那段垫一块滑块（--i 第几段、--n 共几段）。这里只是骨架，配色看所在位置 */
+.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: var(--seg-pad, 0px); isolation: isolate; }
+.seg-thumb { position: absolute; z-index: -1; top: var(--seg-pad, 0px); bottom: var(--seg-pad, 0px); left: var(--seg-pad, 0px); width: calc((100% - 2 * var(--seg-pad, 0px)) / var(--n, 2)); transform: translateX(calc(100% * var(--i, 0))); pointer-events: none; }
+.seg.seg-anim .seg-thumb { transition: transform 0.32s cubic-bezier(0.22, 1.1, 0.36, 1); }
+.seg-opt { font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: none; border: 0; margin: 0; cursor: pointer; white-space: nowrap; color: inherit; }
+.seg-opt:disabled { cursor: default; }
+.seg-ico { width: 14px; height: 14px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .seg.seg-anim .seg-thumb { transition: none; } }
+/* 控制条上的画面开关：浅色滑块与 .btn.on 同色，选中那段字变深 */
+.controls .seg { --seg-pad: 2px; margin: 0 2px; border: 1px solid var(--line); border-radius: 7px; background: rgba(255, 255, 255, 0.03); }
+.controls .seg-thumb { border-radius: 5px; background: #dfe6f5; box-shadow: 0 0 12px rgba(223, 230, 245, 0.22); }
+.controls .seg-opt { font-size: 12px; line-height: 1.4; color: var(--dim); padding: 3px 9px 3px 7px; border-radius: 5px; transition: color 0.2s; }
+.controls .seg-opt:hover { color: var(--text); }
+.controls .seg-opt.on { color: #0a0d16; }
+.controls .seg-opt:focus-visible { outline: 1px solid rgba(223, 230, 245, 0.7); outline-offset: 1px; }
+.controls .seg-opt.on .seg-ico { transform: scale(1.06); }
+.controls .seg-ico { transition: transform 0.3s; }
 .clock { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; padding: 0 12px; min-width: 66px; text-align: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line); margin: 0 4px; }
 .clock.danger { color: #ff6a4a; }
 /* 触屏才有的按钮（替代 F / 0 键）与竖屏折行点 */
@@ -124,6 +141,8 @@ b { font-weight: 600; }
 .end th:first-child, .end td:first-child { text-align: left; font-weight: 600; }
 .end td small { color: var(--faint); font-weight: 400; margin-left: 8px; }
 .end tr.win td { background: rgba(255, 255, 255, 0.04); }
+.end table.rank td:nth-child(2), .end table.rank th:nth-child(2) { text-align: left; }   /* 入侵排名：名次在前，势力名靠左 */
+.end table.rank td:first-child, .end table.rank th:first-child { width: 3em; }
 .end .ct { text-align: left; color: var(--faint); font-size: 10.5px; margin: 16px 0 4px; letter-spacing: 0.1em; }
 .end .chart { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
 .end .acts { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }

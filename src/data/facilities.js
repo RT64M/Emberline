@@ -27,11 +27,21 @@ const platform = (name, lvl, mounts, opt = {}) => ({
   shape: 'platform', mounts,
 });
 
+// Lv6 终极武器建筑（data/superweapons.js）：母星背向战场中心一侧，可被打掉、可重建；打击与充能见 sim/systems/superweapon.js。
+// 造价与工期在这里，充能花费与时间在 balance.superweapon。
+const SW = { cost: 1100, build: 70, hp: 9000, armor: 10, shield: 2400, shieldRegen: 0.02, radius: 96 };
+const superweapon = (name, shape, mounts) => ({ name, cls: 'X', superweapon: true, ...SW, speed: 0, turn: 0, shape, mounts });
+
 export const FACILITIES = {
   helios_home: home({ zh: '赫利俄斯主星', en: 'Helios Prime' }, [...ring('rail_light', 4, 0.85), ...ring('flak', 4, 0.6)]),
   veil_home: home({ zh: '维尔母巢', en: 'Veil Mother Hive' }, [...ring('spit', 4, 0.85), ...ring('spore_pd', 5, 0.6)]),
   lumen_home: home({ zh: '辉晶圣所', en: 'Lumen Sanctum' }, [...ring('lance', 2, 0.85), ...ring('prism', 4, 0.7), ...ring('point_laser', 3, 0.5)]),
   ash_home: home({ zh: '灰烬锚地', en: 'Ash Anchorage' }, [...ring('swarm_missile', 3, 0.85), ...ring('chaingun', 5, 0.6)]),
+
+  helios_superweapon: superweapon({ zh: '日冕长矛', en: 'Corona Lance' }, 'lance_cannon', [m('flak', -0.3, 0.55), m('flak', -0.3, -0.55)]),
+  veil_superweapon: superweapon({ zh: '噬星孢潮', en: 'Devouring Bloom' }, 'spore_mortar', [m('spore_pd', -0.55, 0.55), m('spore_pd', -0.55, -0.55)]),
+  lumen_superweapon: superweapon({ zh: '棱光裁决', en: 'Prism Verdict' }, 'prism_array', [m('point_laser', 0.78, 0.45), m('point_laser', -0.78, -0.45)]),
+  ash_superweapon: superweapon({ zh: '焦土齐射', en: 'Scorched Salvo' }, 'silo_array', [m('chaingun', 0.82, 0.6), m('chaingun', 0.82, -0.6)]),
 
   // 大船坞略提速以免战列线总在补员，不增加并行槽位。
   helios_yard: {

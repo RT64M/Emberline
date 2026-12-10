@@ -63,7 +63,7 @@ export function ships(world) {
   for (const u of world.units) {
     if (!u.alive || !u.mobile || u.isStructure) continue;
     const F = world.factions[u.f];
-    if (!F.alive) { u.ctl.speed = 0; continue; }
+    if (!F.alive && !F.invader) { u.ctl.speed = 0; continue; }   // 入侵者不算参战势力（alive 为假），但它的舰照常行动
     F.brain.combat.ship(world, u, F);
   }
 }

@@ -1,5 +1,8 @@
 // 机动：朝控制点转向、沿舰首方向加速，速度向期望值逼近（大舰因此有明显的惯性漂移）。
 import { angDiff, clamp } from '../math.js';
+import { cometDodge } from './comets.js';
+
+const dodge = { x: 0, y: 0, nx: 0, ny: 0 };
 
 export function movement(world) {
   const { dt } = world;
@@ -17,6 +20,8 @@ export function movement(world) {
     const want = arrived ? (c.face === c.face ? c.face : u.rot) : Math.atan2(dy, dx);
     const diff = angDiff(want, u.rot);
     u.rot += clamp(diff, -def.turn * dt, def.turn * dt);
+    // 被彗核撞到后的翻滚：盖过舵效，约一秒后停下
+    if (u.tumble) { u.rot += u.tumble * dt; u.tumble *= 0.96; if (Math.abs(u.tumble) < 0.05) u.tumble = 0; }
 
     let sp = arrived ? 0 : Math.min(c.speed, dist * 2);
     // 舰首没对准时少给油，否则大舰会绕着目标画大圈
@@ -52,6 +57,13 @@ export function movement(world) {
         px += (ox / d) * f - (oy / d) * f * 0.5;
         py += (oy / d) * f + (ox / d) * f * 0.5;
       }
+    }
+    cometDodge(world, u, dodge);
+    if (dodge.x || dodge.y) {
+      const inward = u.vx * dodge.nx + u.vy * dodge.ny;
+      if (inward < 0) { u.vx -= dodge.nx * inward; u.vy -= dodge.ny * inward; }
+      px += dodge.x;
+      py += dodge.y;
     }
     const push = def.speed * 0.9;
     u.x = clamp(u.x + (u.vx + px * push) * dt, 20, max - 20);

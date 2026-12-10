@@ -6,6 +6,7 @@ const en = {
   pageTitle: 'Emberline',
   wordmark: 'EMBERLINE',
   nav: { start: 'Begin', setup: 'Arrange', guide: 'Guide' },
+  look: { caption: 'Look', mesh: 'Models', flat: 'Shapes', title: 'Full 3D models or flat geometric shapes (G)' },
   versus: ' — ', sep: ' · ',
   setup: {
     title: 'Arrange',
@@ -13,6 +14,8 @@ const en = {
     presets: { duel: 'Duel', all: 'All', random: 'Random' },
     seed: 'Seed', seedHint: 'Random', dice: 'Roll',
     speed: 'Speed', map: 'Sector',
+    mode: 'Mode', modes: { standard: 'Standard', endless: 'Endless' },
+    modeHint: { standard: 'A final battle settles the match', endless: 'No final battle and no one is knocked out: the weakest sides keep getting reinforcements' },
     back: 'Back', go: 'Begin',
   },
   guide: {
@@ -27,6 +30,7 @@ const en = {
       ['0', 'Whole field'],
       ['N · R', 'New match · Replay'],
       ['M', 'Sound effects'],
+      ['G', 'Models / shapes'],
     ],
     // 触屏设备上换成这一张（没有键盘，F / 0 在对局底栏里有按钮）
     touch: [
@@ -37,7 +41,7 @@ const en = {
       ['Minimap', 'Move the camera'],
       ['Bottom bar', 'Pause · Speed · Director · Flagships'],
     ],
-    note: 'Nothing to control. The fleets fight on their own until one home world remains.',
+    note: 'Nothing to control. The fleets fight on their own until one home world remains — or forever in Endless mode.',
     back: 'Back',
   },
   loadFailed: 'The match failed to load. Reload the page.',
@@ -56,6 +60,7 @@ const zh = {
   pageTitle: '烬线 Emberline',
   wordmark: 'EMBERLINE',
   nav: { start: '开始', setup: '编排', guide: '指南' },
+  look: { caption: '画面', mesh: '模型', flat: '几何', title: '完整 3D 模型或几何图形（G）' },
   versus: ' — ', sep: ' · ',
   setup: {
     title: '编排战局',
@@ -63,6 +68,8 @@ const zh = {
     presets: { duel: '对决', all: '全员', random: '随机' },
     seed: '种子', seedHint: '随机', dice: '掷骰',
     speed: '流速', map: '星域',
+    mode: '模式', modes: { standard: '标准', endless: '无间断' },
+    modeHint: { standard: '终局决战决出胜负', endless: '没有终局决战，也没有人出局：弱势方会不断获得增援' },
     back: '返回', go: '开战',
   },
   guide: {
@@ -77,6 +84,7 @@ const zh = {
       ['0', '看全局'],
       ['N · R', '新的一局 · 重放'],
       ['M', '音效'],
+      ['G', '模型 / 几何'],
     ],
     touch: [
       ['单指拖动', '平移'],
@@ -86,7 +94,7 @@ const zh = {
       ['小地图', '移动镜头'],
       ['底栏', '暂停 · 流速 · 导演镜头 · 旗舰'],
     ],
-    note: '不需要操作。各方舰队自行交战，直到只剩一颗母星。',
+    note: '不需要操作。各方舰队自行交战，直到只剩一颗母星；无间断模式下永不停歇。',
     back: '返回',
   },
   loadFailed: '对局载入失败，请刷新页面。',

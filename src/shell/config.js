@@ -1,5 +1,5 @@
 // 对局配置：菜单里选的东西 ⇄ 地址栏参数 ⇄ 上次的选择。
-// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / data / ai），这里只负责生成，不负责解析。
+// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / mode / endgame / data / ai），这里只负责生成，不负责解析。
 // 另有两个不算对局参数的：lang（界面语言，i18n/lang.js 解析）与 render=canvas（强制用 Canvas 2D 绘图，app/main.js 解析）。
 // 单独带它们仍然先进封面；改写地址时原样带上（见 carried）。
 import { FACTIONS, MAPS } from '../data/index.js';
@@ -7,7 +7,8 @@ import { FORCED } from '../i18n/lang.js';
 
 export const SIDES = { min: 2, max: 6 };          // 一局的势力数量
 export const SPEEDS = [0.5, 1, 2, 4, 8];          // 与 main.js 的 app.speeds 一致
-const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'data', 'ai'];
+export const MODES = ['standard', 'endless'];     // 标准：终局决战决出胜负；无间断：没有决战、没有出局（mode=endless）
+const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'mode', 'endgame', 'data', 'ai'];
 const STORE_KEY = 'emberline.menu';
 
 export const factionIds = () => Object.keys(FACTIONS);
@@ -16,7 +17,7 @@ export const mapIds = () => Object.keys(MAPS);
 export function defaultConfig() {
   const counts = {};
   factionIds().forEach((id, i) => { counts[id] = i < 4 ? 1 : 0; });
-  return { counts, seed: '', speed: 1, map: mapIds()[0] };
+  return { counts, seed: '', speed: 1, map: mapIds()[0], mode: MODES[0] };
 }
 
 // 把任何来源的配置（比如旧版本存下来的）收拾成当前数据表认得的样子
@@ -33,6 +34,7 @@ export function sanitize(raw) {
   if (/^\d{1,10}$/.test(String(raw.seed || ''))) cfg.seed = String(raw.seed);
   if (SPEEDS.includes(Number(raw.speed))) cfg.speed = Number(raw.speed);
   if (MAPS[raw.map]) cfg.map = raw.map;
+  if (MODES.includes(raw.mode)) cfg.mode = raw.mode;
   return cfg;
 }
 
@@ -75,6 +77,7 @@ export function toQuery(cfg) {
   if (cfg.seed) q.set('seed', cfg.seed);
   if (cfg.speed !== 1) q.set('speed', cfg.speed);
   if (cfg.map !== mapIds()[0]) q.set('map', cfg.map);
+  if (cfg.mode !== MODES[0]) q.set('mode', cfg.mode);
   for (const [k, v] of carried()) q.set(k, v);
   return q.toString();
 }

@@ -73,6 +73,8 @@ export const BALANCE = {
     flagEscort: { vanKeep: 0.5 },   // 旗舰在外时，新到的快舰优先编入旗舰所在编队护航；前卫队兵力低于上限的这个比例时才补前卫
     platformTarget: 0.7,    // 敌方防御平台作为进攻目标的权重（相对生产设施）
     platformIntercept: 1.7, // 还在飞行途中的平台更值得拦：没锚定、落单、打掉就白花了造价
+    relief: { commit: 45 }, // 援军合成的反击编队出征后这么多秒内不因战损撤回
+    superweaponTarget: 1.6, // 敌方 Lv6 武器建筑作为进攻目标的权重（相对生产设施）；在建时打 0.4 折，充能中随进度升到满额
     openingRaid: 35,        // 先保持开局接敌节奏，再细算轨道、节点边际和编队分工
     orbit: { lookahead: 32, steer: 7, steerEvery: 12, approachRisk: 0.22, riskDistance: 1600 },
     objectives: {
@@ -140,6 +142,51 @@ export const BALANCE = {
   },
 
 
+  // 彗星过境（sim/systems/comets.js）：对局中期起周期性横穿战场的星域事件。彗尾只是画面，数值都在彗核上
+  comet: {
+    enabled: true,
+    first: [150, 210],      // 秒；第一颗彗核越过战场边界的时刻
+    interval: [100, 160],   // 秒；相邻两颗进场的间隔。终局决战预告之后不再排新的
+    warn: 8,                // 进场前多少秒预告航道
+    speed: 650,             // 每秒；两方局约 18 秒穿过战场
+    radius: 220,            // 彗核撞击半径
+    offset: 0.6,            // 航道离地图中心最远多少（占战场半径的比例），太靠边会只擦过外缘
+    homeClear: 700,         // 彗核与母星中心的最小距离：彗发（画面上约 2 倍撞击半径）不压到星球上
+    candidates: 16,         // 每颗彗星试这么多条航道（一半纯随机、一半瞄着随机一艘舰船），在打分最高的三条里随机取
+    aimWidth: 700,          // 给航道打分时，离航道这么近的舰船算「在路上」
+    react: 0.9,             // 秒；彗核这么快就要扫到时舰船才开始横向避让——小艇躲得开，慢速主力舰常躲不及
+    dodge: 1.6,             // 避让推力（相对舰船自身航速）
+    hit: { S: 1, M: 0.6, L: 0.3 },        // 撞上舰船：扣最大船体的比例，绕过护盾与装甲
+    kick: { S: 320, M: 220, L: 130 },     // 把舰船推出航道的冲量（速度）
+    tumble: { S: 9, M: 5, L: 2.2 },       // 被撞后的自转（弧度/秒），只是让翻滚看得出来
+    structure: { frac: 0.35, floor: 0.1 }, // 建筑（不含母星）：扣最大生命的比例，最多扣到这个残血比例，彗星不摧毁建筑
+  },
+
+  // 小行星碎裂（sim/systems/asteroids.js）：炮弹、导弹打在石头上扣耐久，打穿后裂成碎块
+  asteroid: {
+    enabled: true,
+    hp: 0.012,              // 耐久 = 系数 × 半径²（半径 170 的约 350，半径 50 的约 30）；实测每局碎 7 次左右，大多在主战线后方挡流弹的石头
+    splitMin: 85,           // 半径不小于此才裂成碎块，否则直接粉碎
+    pieces: [2, 3],         // 裂成几块
+    scale: [0.42, 0.6],     // 每块的半径是原来的多少
+    minPiece: 34,           // 比这小的碎块化为尘埃，不保留
+    drift: 120,             // 碎块飞散的初速（单位/秒）
+    carry: 0.35,            // 飞散方向里顺着来弹方向的比例
+    driftDecay: 0.9,        // 飞散速度衰减的时间常数（秒）
+  },
+
+  // 无间断模式（createWorld({ endless: true })）：没有终局决战、没有出局，打到观众自己关掉为止。
+  // 母星照样会陷落，但流亡不限时、复国不限次数；增援改用 data/reinforcements.js 的 ENDLESS_REINFORCEMENTS，可反复触发
+  endless: {
+    cooldown: 60,           // 秒；同一势力两次增援之间至少隔这么久
+    rescueCostBias: { 2: 0.7 },  // 单挑落后时别把舰数上限先耗在小艇上，用同一预算送出能解围的编队。
+    duelDenyRevivalMul: 0.25, // 单挑不会有人分散领先方兵力，降低一直堵遗址的收益。
+    duelShare: 0.7,         // 单挑用更多预算解围，舰数上限与冷却不变。
+    share: 0.5,             // 增援规模 = 最强对手的战力 × share × 条件的 power（标准模式按全场平均战力算，见 reinforce.share）
+    maxShips: 60,           // 每支增援最多几艘
+    growthUntil: 780,       // 秒；收入随时间的增长到这里封顶（与标准模式开打决战同一刻），免得舰船越积越多拖慢画面
+  },
+
   // 增援舰队：每局抽一条全场通用的条件（data/reinforcements.js），谁满足谁就来一支，每家一次
   reinforce: {
     share: 0.45,            // 规模 = 场上存活势力的平均战力 × share × 条件的 power：仗打得越大，增援越大
@@ -147,7 +194,37 @@ export const BALANCE = {
     jitter: [0.85, 1.2],    // 随机浮动
     spawnDist: 900, scatter: 260,   // 跃迁点在母星背向中心一侧多远、散布半径
     maxShips: 40,
+    credits: 1.0,           // 舰船之外再拨的资金 = 这支舰队造价 × credits（无间断模式同样适用）
+    yard: true,             // 母星还在、设施没满时，在空设施位上立刻建好一座本家生产设施；不能建就把设施造价折进拨款
     checkEvery: 30,         // tick
+  },
+
+  // Lv6 终极武器（sim/systems/superweapon.js；各家武器见 data/superweapons.js，研发费用在势力的 research.superweapon，建筑造价在 data/facilities.js）
+  superweapon: {
+    slotDist: 620,          // 武器建筑离母星中心多远（背向战场中心一侧）
+    charge: 45,             // 充能秒数；首次建成免费充能一次
+    chargeCost: 650,        // 之后每次充能的花费
+    cooldown: 50,           // 开火后多少秒才能再充能
+    delay: 1.2,             // 打舰队：开火到命中的秒数（孢云、弹幕从这时开始逐跳、逐发）
+    // 打舰队时按舰级扣最大船体的比例（再乘各家武器的 power），绕过护盾与装甲
+    hit: { small: 1, medium: 0.8, large: 0.55, capital: 0.4, flagship: 0.25 },
+    // 打基地：重创不摧毁。母星扣 hull 比例的船体、最低留 floor；护盾清零；母星 radius 内的设施与平台各扣 structures 比例（可能被打掉）
+    // worth：AI 拿打基地和打舰队比较时，把母星满额那一截折算成多少舰船价值
+    base: { delay: 1.6, hull: 0.6, floor: 0.08, radius: 1300, structures: 0.7, worth: 1300 },
+    // 默认 AI（ai/brains/default/superweapon.js）
+    ai: {
+      researchCredits: 320, // 存款至少这么多才往 Lv6 投钱
+      minRatio: 0.6, maxRatio: 1.8,   // 僵持：和最强对手的战力比在这个区间
+      homeHp: 0.6,          // 母星船体不低于这个比例才算安稳
+      buildReserve: 1.1,    // 存款 ≥ 建筑造价 × 这么多才开工
+      chargeReserve: 1.15, chargeHomeHp: 0.3,   // 充能：存款 ≥ 充能花费 × 这么多；母星船体低于 chargeHomeHp 时先顾造船
+      fleetMin: 650, fleetShare: 0.22,   // 打舰队的门槛：预估打掉的敌舰价值 ≥ max(fleetMin, 最强对手战力 × fleetShare)
+      threatMul: 0.6,       // 家门口有敌情时门槛乘这个
+      decayTime: 90, decayFloor: 0.5,   // 充满后等得越久门槛越低：decayTime 秒降到 decayFloor 倍
+      holdMax: 30,          // 充满后等这么多秒还没有够分量的目标，就挑分量最大的打
+      leaderBase: 1.3,      // 打最强对手的母星时估值乘这个：压住领先者
+      baseMinHp: 0.35,      // 母星船体低于这个比例的不打（重创有保底，打了也白打）
+    },
   },
 
   // 导弹丢失目标后的再索敌

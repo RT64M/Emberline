@@ -4,6 +4,7 @@
 // 运镜语言：弧线跨场转场（先轻抬再落入）、开场建置慢推、特写与旗舰登场慢推、击毁与母星陷落后撤余韵、行军航向提前量。
 import { UNIT_DEFS } from '../data/index.js';
 import { orderPoint } from '../sim/ai/kit.js';
+import { foe } from '../sim/relations.js';
 import { T } from './i18n.js';
 import { tr } from '../i18n/lang.js';
 
@@ -114,6 +115,9 @@ export const CLIMAX = {
   superPriority: 108, superCd: 2.5, superHold: 3.3, superCdLock: 12,
   projPriority: 102, projEta: 2.6, projHold: 3.0,
   reinfPriority: 104, reinfLead: 3.2, reinfHold: 3.5, reinfCd: 18,
+  // 彗星：闯进战场时跟拍一段；快撞上舰队时把彗核和舰队框进同一个画面（zoom 是桌面 / 手机的景别，彗发很大，比交战拉得远）
+  cometPriority: 110, cometHold: 5.0, cometHitPriority: 124, cometHitHold: 4.4, cometHitEta: 3.0, cometHitValue: 8,
+  cometZoom: 0.22, cometMobileZoom: 0.12, cometLead: 0.22,
   aftermathMemory: 3.4,  // 离屏大事件在队列里的保鲜秒数（待当前镜头停稳即接过去）
 };
 
@@ -135,6 +139,17 @@ function popcount(mask) {
   let c = 0, m = mask;
   while (m) { m &= m - 1; c++; }
   return c;
+}
+
+// 这一家的增援还有几秒跃迁进来（Infinity = 眼下不会来）。计时规则见 sim/systems/reinforce.js：
+// 标准模式只有一条条件、每家一次；无间断模式几条条件各自计时，还要等冷却、且不能是场上最强
+function reinfLeft(world, F, cond) {
+  const R = F.reinforce;
+  if (!world.endless) return cond && !R.done && R.since >= 0 ? (cond.hold || 0) - (world.time - R.since) : Infinity;
+  if (!world.factions.some((E) => E.alive && E !== F && E.strength >= F.strength)) return Infinity;   // 场上最强的一方不来增援
+  let soon = Infinity;
+  for (const [id, c] of Object.entries(world.reinforce.conds)) if (R.since[id] >= 0) soon = Math.min(soon, (c.hold || 0) - (world.time - R.since[id]));
+  return Math.max(soon, R.at + world.cfg.endless.cooldown - world.time);
 }
 
 export function createDirector(cam) {
@@ -498,6 +513,45 @@ export function createDirector(cam) {
         case 'exile':
           add(e.x, e.y, 320);
           break;
+        // 终局机制：入侵部队跃迁登场、星核升起与被夺取；Lv6 终极武器开火（镜头落在落点或被重创的母星上）
+        case 'invWave':
+        case 'coreRise':
+        case 'coreSeized':
+        case 'swFire': {
+          const x = e.tx ?? e.x, y = e.ty ?? e.y, big = e.t === 'swFire' || e.t === 'coreSeized';
+          add(x, y, big ? 500 : 200);
+          pushPending({
+            key: `eg:${e.t}:${Math.round(x)}:${Math.floor(st.clock / 10)}`,
+            priority: CLIMAX.reinfPriority + (big ? 6 : 3),
+            hold: CLIMAX.reinfHold + (big ? 2 : 0),
+            expires: st.clock + 4.5,
+            x, y, zoom: e.t === 'coreRise' ? 0.4 : big ? 0.42 : 0.5,
+            u: null, t: null, label: e.t === 'invWave' ? T.shot.invasion : e.t === 'swFire' ? T.shot.superweapon : T.shot.core,
+            motion: 'push', kind: 'reinforce', curve: 'cinema',
+          });
+          break;
+        }
+        case 'cometEnter':
+          add(e.c.ex, e.c.ey, 120);
+          pushPending({
+            key: `comet:${e.c.id}`,
+            priority: CLIMAX.cometPriority,
+            hold: CLIMAX.cometHold,
+            expires: st.clock + 3,
+            x: e.c.ex, y: e.c.ey, zoom: isCompactView() ? CLIMAX.cometMobileZoom : CLIMAX.cometZoom,
+            u: null, t: null, label: T.shot.comet, comet: e.c,
+            motion: 'push', kind: 'comet', curve: 'cinema',
+          });
+          break;
+        case 'cometHit':
+          add(e.x, e.y, e.killed ? 60 + unitWeight(e.u) * 12 : 30);
+          break;
+        case 'cometRock':
+          add(e.x, e.y, 25);
+          break;
+        case 'rockBreak':
+          add(e.x, e.y, 8 + e.r / 8);
+          break;
         case 'restored':
           add(e.x, e.y, 240);
           pushPending({
@@ -713,21 +767,44 @@ export function createDirector(cam) {
           }
         }
       }
-      if (rc && cond && !F.reinforce.done && F.reinforce.since >= 0) {
-        const left = (cond.hold || 0) - (world.time - F.reinforce.since);
-        if (left <= CLIMAX.reinfLead) {
-          const dx = F.home.x - world.cx, dy = F.home.y - world.cy, d = Math.hypot(dx, dy) || 1;
-          const wx = F.home.x + (dx / d) * rc.spawnDist, wy = F.home.y + (dy / d) * rc.spawnDist;
-          addPre(wx, wy, 130);
-          wantCue({
-            key: `reinf:${F.idx}`,
-            priority: CLIMAX.reinfPriority,
-            hold: CLIMAX.reinfHold,
-            x: wx, y: wy, zoom: 0.58,
-            u: null, t: null, label: T.shot.reinforce,
-            motion: 'push', kind: 'reinforce', curve: 'cinema',
-          });
-        }
+      const left = rc ? reinfLeft(world, F, cond) : Infinity;
+      if (left <= CLIMAX.reinfLead) {
+        const dx = F.home.x - world.cx, dy = F.home.y - world.cy, d = Math.hypot(dx, dy) || 1;
+        const wx = F.home.x + (dx / d) * rc.spawnDist, wy = F.home.y + (dy / d) * rc.spawnDist;
+        addPre(wx, wy, 130);
+        wantCue({
+          key: `reinf:${F.idx}`,
+          priority: CLIMAX.reinfPriority,
+          hold: CLIMAX.reinfHold,
+          x: wx, y: wy, zoom: 0.58,
+          u: null, t: null, label: T.shot.reinforce,
+          motion: 'push', kind: 'reinforce', curve: 'cinema',
+        });
+      }
+    }
+
+    // 3.5 彗星快撞上舰队：彗核与前方航道上的单位同框
+    const k = world.comet;
+    if (k && k.phase === 'pass') {
+      addPre(k.x, k.y, 50);
+      let val = 0, sx = 0, sy = 0;
+      for (const u of world.units) {
+        if (!u.alive || u.isHome) continue;
+        const rx = u.x - k.x, ry = u.y - k.y, ahead = rx * k.dx + ry * k.dy;
+        if (ahead < 0 || ahead > k.speed * CLIMAX.cometHitEta || Math.abs(ry * k.dx - rx * k.dy) > k.radius + 250) continue;
+        const w = unitWeight(u);
+        val += w; sx += u.x * w; sy += u.y * w;
+      }
+      if (val >= CLIMAX.cometHitValue) {
+        addPre(sx / val, sy / val, 60 + val * 4);
+        wantCue({
+          key: `cometHit:${k.id}`,
+          priority: CLIMAX.cometHitPriority,
+          hold: CLIMAX.cometHitHold,
+          x: sx / val, y: sy / val, zoom: isCompactView() ? CLIMAX.cometMobileZoom : CLIMAX.cometZoom,
+          u: null, t: null, label: T.shot.comet, comet: k, aim: true,
+          motion: 'push', kind: 'comet', curve: 'brisk',
+        });
       }
     }
 
@@ -749,7 +826,7 @@ export function createDirector(cam) {
       if (sq.dead || !sq.members.length || sq.str < 60) continue;
       act.push(sq);
       const u = sq.order?.unit;
-      if (u && u.alive && u.f !== sq.f) {
+      if (u && u.alive && foe(world, u.f, sq.f)) {
         const d = Math.hypot(u.x - sq.cx, u.y - sq.cy);
         if (d < 1650) {
           const mult = u.isHome ? 2.4 : u.prod ? 1.5 : 1.15;
@@ -761,7 +838,7 @@ export function createDirector(cam) {
       const a = act[i];
       for (let j = i + 1; j < act.length; j++) {
         const b = act[j];
-        if (a.f === b.f) continue;
+        if (!foe(world, a.f, b.f)) continue;
         const d = Math.hypot(b.cx - a.cx, b.cy - a.cy);
         if (d < PICK.engagePreDist) {
           const tot = a.str + b.str || 1;
@@ -799,6 +876,18 @@ export function createDirector(cam) {
       const pts = u ? [u] : [{ x: px, y: py, radius: 75 }];
       const f = bounds(pts, maxZ, FRAME.pad * 1.2);
       return { x: f.x, y: f.y, z: Math.max(minZ, Math.min(maxZ, f.z)) };
+    }
+
+    // 彗星：镜头领先彗核一段，让彗尾拖在身后、前方航道留在画面里；要撞舰队时把双方框在一起
+    if (c.kind === 'comet') {
+      const k = c.comet, s = world.comet === k ? k.s : (world.time - k.t0) * k.speed;
+      const hx = k.ex + k.dx * s, hy = k.ey + k.dy * s;
+      if (c.aim && s < k.len) {
+        const f = bounds([{ x: hx, y: hy, radius: k.radius * 2.2 }, { x: c.x, y: c.y, radius: 260 }], c.zoom * 1.8);
+        return { x: f.x, y: f.y, z: Math.max(c.zoom * 0.75, f.z) };
+      }
+      const lead = (Math.min(cam.vw, cam.vh) / c.zoom) * CLIMAX.cometLead;
+      return { x: hx + k.dx * lead, y: hy + k.dy * lead, z: c.zoom };
     }
 
     // 爆破余韵：稳稳锁住爆心区域，让冲击波与残骸完整铺开
@@ -919,7 +1008,7 @@ export function createDirector(cam) {
   // 正在用非点防武器瞄准活目标的单位视为交战中（远程开火方即使没挨打也算）
   function engaged(u) {
     if (!u.mounts) return false;
-    for (const m of u.mounts) if (m.w.kind !== 'pd' && m.tgt?.alive && m.tgt.f !== u.f) return true;
+    for (const m of u.mounts) if (m.w.kind !== 'pd' && m.tgt?.alive && foe(world, m.tgt.f, u.f)) return true;
     return false;
   }
 
@@ -1021,7 +1110,7 @@ export function createDirector(cam) {
     let attacker = null, atkVal = -1;
     if (world.time - u.lastHit < 3) {
       for (const a of world.units) {
-        if (!a.alive || a.f === u.f || !a.mounts || pts.includes(a)) continue;
+        if (!a.alive || !foe(world, a.f, u.f) || !a.mounts || pts.includes(a)) continue;
         if (Math.hypot(a.x - u.x, a.y - u.y) > SHOT.search) continue;
         if (a.mounts.some((m) => m.tgt === u && m.w.kind !== 'pd') && unitWeight(a) > atkVal) { atkVal = unitWeight(a); attacker = a; }
       }
@@ -1074,7 +1163,7 @@ export function createDirector(cam) {
       const a = strikes[i];
       for (let j = i + 1; j < strikes.length; j++) {
         const b = strikes[j];
-        if (a.f === b.f) continue;
+        if (!foe(world, a.f, b.f)) continue;
         const d = Math.hypot(b.cx - a.cx, b.cy - a.cy);
         const spd = Math.max(80, (a.speed || 100) + (b.speed || 100));
         const eta = d / spd;
@@ -1268,7 +1357,7 @@ export function createDirector(cam) {
     if (world.over) {
       if (st.cue?.kind === 'over') return;
       st.cue = null; st.hero = null; st.wide = false;
-      const loser = world.factions.filter((F) => !F.alive).sort((a, b) => b.diedAt - a.diedAt)[0];
+      const loser = world.factions.filter((F) => !F.alive && !F.invader).sort((a, b) => b.diedAt - a.diedAt)[0];
       const anchor = loser?.home || { x: world.cx, y: world.cy, radius: 120 };
       const f = bounds([anchor], SHOT.cruise);
       st.cue = {

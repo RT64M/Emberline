@@ -1,5 +1,5 @@
 // 导演镜头体检：无画面跑一局，统计换场节奏（有没有没到位就切走）与景别分布。
-//   node tools/director-bench.mjs [--seed 7] [--secs 900] [--size 1440x860] [--factions veil,helios,lumen,ash]
+//   node tools/director-bench.mjs [--seed 7] [--secs 900] [--size 1440x860] [--factions veil,helios,lumen,ash] [--endgame core|invasion]
 import { createWorld, step } from '../src/sim/world.js';
 import { createCamera } from '../src/render/camera.js';
 import { createDirector } from '../src/ui/director.js';
@@ -10,7 +10,7 @@ const [vw, vh] = arg('size', '1440x860').split('x').map(Number);
 const factions = arg('factions', 'helios,veil,lumen,ash').split(',');
 const NEAR = 0.12, ZTOL = 0.22, FAR = 0.6, FPS = 60;   // 到位：离目标不到屏幕短边 12%、缩放差 ±22%；换场：目标一下跳出屏幕长边 60%
 
-const w = createWorld({ seed, factions, map: 'ring' });
+const w = createWorld({ seed, factions, map: 'ring', endgame: arg('endgame', null) });
 const cam = createCamera();
 cam.vw = vw; cam.vh = vh;
 const dir = createDirector(cam);

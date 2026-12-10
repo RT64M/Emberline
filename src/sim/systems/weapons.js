@@ -3,6 +3,7 @@
 import { angDiff, clamp } from '../math.js';
 import { createProjectile, localToWorld } from '../entities.js';
 import { applyDamage } from './damage.js';
+import { foe } from '../relations.js';
 
 const P = { x: 0, y: 0 };
 const PI = Math.PI;
@@ -21,7 +22,7 @@ function pickTarget(world, u, m) {
     const ps = world.pgrid.query(u.x, u.y, r, world.scratch);
     let best = null, bs = Infinity;
     for (const p of ps) {
-      if (!p.alive || p.f === u.f) continue;
+      if (!p.alive || !foe(world, p.f, u.f)) continue;
       const dx = p.x - u.x, dy = p.y - u.y, d2 = dx * dx + dy * dy;
       if (d2 > r * r) continue;
       const s = d2 * (1 + 0.7 * p.claim);
@@ -34,7 +35,7 @@ function pickTarget(world, u, m) {
   const focus = u.ai.focus;
   let best = null, bs = Infinity;
   for (const t of us) {
-    if (!t.alive || t.f === u.f) continue;
+    if (!t.alive || !foe(world, t.f, u.f)) continue;
     const pi = w.targets.indexOf(t.cls);
     if (pi < 0) continue;
     const dx = t.x - u.x, dy = t.y - u.y;
@@ -57,7 +58,7 @@ function pickJudged(world, u, m) {
   const focus = u.ai.focus;
   let best = null, bs = 0, promising = false;
   for (const t of us) {
-    if (!t.alive || t.f === u.f || w.targets.indexOf(t.cls) < 0) continue;
+    if (!t.alive || !foe(world, t.f, u.f) || w.targets.indexOf(t.cls) < 0) continue;
     const dx = t.x - u.x, dy = t.y - u.y;
     const d = Math.sqrt(dx * dx + dy * dy) - t.radius;
     if (d > look) continue;
@@ -68,7 +69,7 @@ function pickJudged(world, u, m) {
     if (j.splash && w.blast) {
       const near = world.grid.query(t.x, t.y, w.blast + 130, world.scratch2);
       for (const o of near) {
-        if (o === t || !o.alive || o.f === u.f) continue;
+        if (o === t || !o.alive || !foe(world, o.f, u.f)) continue;
         const od = Math.hypot(o.x - t.x, o.y - t.y) - o.radius;
         if (od < w.blast) worth += j.splash * 0.5 * (1 - Math.max(0, od) / w.blast) * (o.value || 0) / j.valueRef;
       }
@@ -97,16 +98,16 @@ const FIRE = {
     const w = m.w;
     const ang = u.rot + m.ang + (world.rng.next() * 2 - 1) * w.spread;
     createProjectile(world, w, u.f, x, y, ang, null, u);
-    if (w.size >= 2.5) world.events.push({ t: 'fire', k: 'shell', x, y, f: u.f, big: w.size >= 4, sup: !!w.super, ang });
+    if (w.size >= 2.5) world.events.push({ t: 'fire', k: 'shell', w: m.wid, x, y, f: u.f, big: w.size >= 4, sup: !!w.super, ang });
   },
   missile(world, u, m, t, x, y) {
     createProjectile(world, m.w, u.f, x, y, u.rot + m.ang, t, u);
-    world.events.push({ t: 'fire', k: 'missile', x, y, f: u.f, big: m.w.size >= 4, sup: !!m.w.super, ang: u.rot + m.ang });
+    world.events.push({ t: 'fire', k: 'missile', w: m.wid, x, y, f: u.f, big: m.w.size >= 4, sup: !!m.w.super, ang: u.rot + m.ang });
   },
   beam(world, u, m, t, x, y) {
     const w = m.w;
     world.beams.push({ u, m, t, tx: t.x, ty: t.y, ttl: 0.22, life: 0.22, f: u.f, width: w.width });
-    if (w.width >= 2.4) world.events.push({ t: 'fire', k: 'beam', x, y, f: u.f, big: w.width >= 4, sup: !!w.super, tx: t.x, ty: t.y, width: w.width });
+    if (w.width >= 2.4) world.events.push({ t: 'fire', k: 'beam', w: m.wid, x, y, f: u.f, big: w.width >= 4, sup: !!w.super, tx: t.x, ty: t.y, width: w.width });
     applyDamage(world, t, w.dmg, w, u);
   },
   pd(world, u, m, t, x, y) {

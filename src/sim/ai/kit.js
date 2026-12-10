@@ -1,17 +1,19 @@
+import { foe } from '../relations.js';
+
 // AI 公共工具：各套 AI 都可以直接用的感知查询与几何。只读世界状态，不做任何决定。
 // 阵型几何、轨道预判、编队目标点都只在这里定义一处；镜头（ui/director.js）也读 orderPoint。
 
 // 脱战巡航的统一判定；忽略机动目标不等于已经脱离敌方火力。
 export function cruiseFactor(world, u) {
   const ac = world.cfg.ai;
-  if (world.time - u.lastHit < ac.cruiseHitGrace || u.mounts.some(m => m.tgt?.alive && m.tgt.f !== u.f)) return 1;
+  if (world.time - u.lastHit < ac.cruiseHitGrace || u.mounts.some(m => m.tgt?.alive && foe(world, m.tgt.f, u.f))) return 1;
   const t = u.ai.focus;
-  if (t?.alive && t.f !== u.f) {
+  if (t?.alive && foe(world, t.f, u.f)) {
     let reach = 0;
     for (const m of t.mounts) if (m.w.targets.includes(u.cls)) reach = Math.max(reach, m.w.range);
     if (Math.hypot(t.x - u.x, t.y - u.y) - u.radius <= reach + u.def.speed * ac.cruiseContactLead) return 1;
   }
-  return ac.cruiseBySides?.[world.factions.length] ?? ac.cruise;
+  return ac.cruiseBySides?.[world.sides] ?? ac.cruise;
 }
 
 // 编队命令此刻指向的位置：目标单位、目标编队的重心、节点（在公转，得追着走）或固定点。
@@ -75,7 +77,7 @@ export function hostileStrength(world, x, y, r, f, owner = -1, crossfire = 1) {
   const ac = world.cfg.ai;
   let s = 0;
   for (const u of us) {
-    if (!u.alive || u.f === f) continue;
+    if (!u.alive || !foe(world, u.f, f)) continue;
     const dx = u.x - x, dy = u.y - y;
     if (dx * dx + dy * dy > r * r) continue;
     const power = u.isHome ? ac.homeGuardValue : u.isStructure ? 30 : u.value * (u.hp / u.maxHp);
