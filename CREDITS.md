@@ -4,17 +4,6 @@ Emberline's code, visuals and most sound effects are made in code. The audio fil
 
 烬线的代码、画面和大部分音效都由代码生成。下面这些音频素材随游戏分发（`assets/audio/`，打包时内嵌进 `index.html`）。
 
-## Music / 音乐
-
-| File | Use | Source | License |
-| --- | --- | --- | --- |
-| `bgm_menu.mp3` | Title screen / 封面 | "Observing the Star" by **yd** — <https://opengameart.org/content/another-space-background-track> | CC0 1.0 |
-| `bgm_battle.mp3` | Match / 对局 | "Starfield Clash – Folia Variations": La Folia ground bass (public domain); melody and arrangement written with AI assistance; performed with VSCO-2 Community Edition samples | Composition: public domain ground + original; samples CC0 1.0 |
-| `bgm_finale.mp3` | Final battle / 终局决战 | "Final Reckoning – Dies Irae Motif": Gregorian chant *Dies irae* (public domain) as motif; development and arrangement written with AI assistance; performed with VSCO-2 Community Edition samples | Motif public domain + original; samples CC0 1.0 |
-
-- VSCO-2 Community Edition by Versilian Studios — <https://github.com/sgossner/VSCO-2-CE> (CC0 1.0).
-- Scores: `tools/audio/scores/`; renderer: bgm-sourcing `render_score.py`, seed 7.
-
 ## Sound effects / 音效
 
 Rendered with **earshot** (MIT, Leonxlnx/earshot @7a7f7c5), whose realistic designs are re-synthesised from public-domain recordings. Output is free to use without attribution; the source recordings are listed for traceability.

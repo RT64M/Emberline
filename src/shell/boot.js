@@ -5,7 +5,7 @@ import { createMenu } from './menu.js';
 import { loadConfig, saveConfig, toQuery, menuQuery, hasMatchParams } from './config.js';
 import { LANG } from '../i18n/lang.js';
 import { S } from './text.js';
-import { sound } from '../ui/sound/engine.js';
+import '../ui/sound/engine.js';   // 尽早挂上首次手势唤醒
 
 const launch = () => import('../app/main.js');
 const toMenu = () => { window.location.href = window.location.pathname + menuQuery(); };   // 去掉对局参数重新打开，就回到封面
@@ -41,19 +41,6 @@ function showShell() {
   document.body.append(shell);
   const cover = createCover(canvas);
   cover.start();
-  sound.music('bgm_menu');   // 首次打开还没有用户手势时，等第一次点击再响
-  // 右上角的音乐开关（与对局里的「音乐」按钮、B 键是同一个开关）
-  const bMusic = document.createElement('button');
-  bMusic.className = 'sh-link sh-music';
-  const paint = () => { bMusic.textContent = sound.musicOn ? S.music.on : S.music.off; };
-  bMusic.onclick = () => { sound.setMusic(!sound.musicOn); paint(); };
-  paint();
-  shell.append(bMusic);
-  const onKey = (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
-    if (e.key.toLowerCase() === 'b') bMusic.onclick();
-  };
-  window.addEventListener('keydown', onKey);
 
   createMenu(ui, loadConfig(), {
     onStart(cfg) {
@@ -67,7 +54,6 @@ function showShell() {
         try {
           await launch();
           mountBackLinks();
-          window.removeEventListener('keydown', onKey);
           shell.classList.add('sh-gone');
           setTimeout(() => { cover.stop(); shell.remove(); }, 800);
         } catch (e) {

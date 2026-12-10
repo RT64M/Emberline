@@ -41,7 +41,7 @@ const app = {
   world: null,
   speeds: [0.5, 1, 2, 4, 8],
   speed: [0.5, 1, 2, 4, 8].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-  paused: false, soundOn: audio.on, musicOn: audio.musicOn,
+  paused: false, soundOn: audio.on,
   factions: parseFactions(),
   brains: parseBrains(),
   map: MAPS[params.get('map')] ? params.get('map') : 'ring',
@@ -51,7 +51,6 @@ const app = {
   setSpeed(s) { this.speed = s; this.paused = false; },
   togglePause() { this.paused = !this.paused; },
   toggleSound() { this.soundOn = audio.toggle(); },
-  toggleMusic() { this.musicOn = audio.toggleMusic(); },
   restart(newSeed) {
     if (newSeed) this.seed = (Math.random() * 1e9) >>> 0;
     start();
@@ -73,7 +72,6 @@ function start() {
   app.endShown = false;
   app.paused = false;
   effects.clear();
-  audio.matchStart();
   renderer.setWorld(app.world);
   director.setWorld(app.world);
   hud.setWorld(app.world);

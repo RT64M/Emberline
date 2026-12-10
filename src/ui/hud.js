@@ -58,8 +58,6 @@ export function createHud(root, cam, director, app) {
   bCam.onclick = () => (director.state.mode === 'auto' ? director.setManual() : director.setAuto());
   const bSound = el('button', 'btn');
   bSound.onclick = () => app.toggleSound();
-  const bMusic = el('button', 'btn');
-  bMusic.onclick = () => app.toggleMusic();
   // 触屏没有键盘：F（轮看旗舰）与 0（全局）各给一个按钮，只在触屏上显示
   const bFlag = el('button', 'btn touch', T.touch.flagship);
   bFlag.onclick = () => app.followFlagship();
@@ -68,7 +66,7 @@ export function createHud(root, cam, director, app) {
   const bNew = el('button', 'btn', T.newGame);
   bNew.onclick = () => app.restart(true);
   const brk = el('i', 'brk');   // 竖屏手机上控制条在这里折成两行
-  controls.append(bPause, ...speedBtns, clock, brk, bCam, bSound, bMusic, bFlag, bAll, bNew);
+  controls.append(bPause, ...speedBtns, clock, brk, bCam, bSound, bFlag, bAll, bNew);
 
   let world = null, cardEls = [], balEls = [], acc = 0, bannerT = 0, followKey = null, wRows = [];
 
@@ -238,7 +236,6 @@ export function createHud(root, cam, director, app) {
     bCam.textContent = mode === 'auto' ? `${T.cam.auto} · ${director.state.label}` : T.camHint;
     bCam.classList.toggle('on', mode === 'auto');
     bSound.textContent = app.soundOn ? T.sound.on : T.sound.off;
-    bMusic.textContent = app.musicOn ? T.music.on : T.music.off;
 
     minimap.draw(world);
     refreshFollow();

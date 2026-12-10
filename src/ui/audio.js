@@ -1,4 +1,4 @@
-// 局内音效与音乐：把模拟事件翻译成声音。设备、总线、素材加载和背景音乐在 sound/engine.js（封面也用它）。
+// 局内音效：把模拟事件翻译成声音。设备、总线和素材加载在 sound/engine.js（封面也用它）。
 // 用户试听选中的三种（动能炮、大型爆炸、旗舰 / 母星毁灭）播采样，其余仍是 WebAudio 现场合成；采样没加载好时也退回合成。
 import { sound } from './sound/engine.js';
 
@@ -181,11 +181,11 @@ export function createAudio(cam) {
     return true;
   }
 
-  // 爆炸：大型舰播大爆炸采样，旗舰与母星播最重的那档并压低音乐；其余合成
+  // 爆炸：大型舰播大爆炸采样，旗舰与母星播最重的那档；其余合成
   function explode(g, x, size, key) {
     if (key) {
       const r = sample('boom', key, g, x);
-      if (r !== null) { if (r && key === 'sfx_explosion_home') sound.duck(); return r; }
+      if (r !== null) return r;
     }
     return boom(g, x, size);
   }
@@ -220,18 +220,11 @@ export function createAudio(cam) {
     return null;
   }
 
-  sound.music('bgm_battle');
-
   return {
     get on() { return sound.on; },
     toggle() { return sound.setOn(!sound.on); },
-    get musicOn() { return sound.musicOn; },
-    toggleMusic() { return sound.setMusic(!sound.musicOn); },
-    // 新开一局：音乐回到对局曲（从终局曲交叉淡化回来）
-    matchStart() { sound.music('bgm_battle'); },
     onEvents(events) {
       if (!events.length) return;
-      for (const e of events) if (e.t === 'finale') sound.music('bgm_finale');
       if (!sound.live) return;
       if (!ac) bind();
       const now = ac.currentTime;

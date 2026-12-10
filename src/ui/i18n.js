@@ -23,7 +23,6 @@ const zh = {
     hero: (name) => `特写 · ${name}`, debut: (name) => `旗舰登场 · ${name}`,
   },
   sound: { on: '音效 开', off: '音效 关' },
-  music: { on: '音乐 开', off: '音乐 关' },
   touch: { flagship: '看旗舰', overview: '全局' },   // 触屏上替代 F / 0 键的按钮
   newGame: '新的一局 (N)', replay: '重放本局 (R)',
   structure: '设施',
@@ -88,7 +87,6 @@ const en = {
     hero: (name) => `Close-up · ${name}`, debut: (name) => `Debut · ${name}`,
   },
   sound: { on: 'Sound on', off: 'Sound off' },
-  music: { on: 'Music on', off: 'Music off' },
   touch: { flagship: 'Flagships', overview: 'Overview' },
   newGame: 'New match (N)', replay: 'Replay (R)',
   structure: 'Structure',
