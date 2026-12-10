@@ -16,6 +16,7 @@ export function setup(world) {
 
 export function step(world) {
   const C = world.core, def = world.endgame.def;
+  if (world.over) return;   // 收尾的几秒里不再结算（否则占满的一方每次结算都再「夺取」一次）
   if (C.phase === 'idle') {
     if (!C.warned && world.time >= def.warnAt) { C.warned = true; world.events.push({ t: 'coreSoon', secs: def.openAt - def.warnAt, x: C.x, y: C.y }); }
     if (world.time >= def.openAt) { C.phase = 'open'; world.events.push({ t: 'coreRise', x: C.x, y: C.y }); }

@@ -19,7 +19,9 @@ function sack(world, F) {
 }
 
 // 统一的收场出口：how 是获胜方式（conquest 歼灭 / core 星核 / invasion 入侵排名），界面据此写结算页
+// 只生效一次：结束后画面还会让模拟多跑几秒收尾，这期间机制再调也不改胜者与结束时刻（否则结算页一直等不到）
 export function endMatch(world, winner, how) {
+  if (world.over) return;
   world.over = true;
   world.winner = winner;
   world.endTime = world.time;

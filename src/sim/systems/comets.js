@@ -133,8 +133,9 @@ function strike(world, cc, c) {
     u.vx += (-c.dy * side * 0.8 + c.dx * 0.6) * k;
     u.vy += (c.dx * side * 0.8 + c.dy * 0.6) * k;
     u.tumble = (cc.tumble[u.cls] ?? cc.tumble.M) * side;
-    // 彗核直接撞舰体：护盾不吸收这次伤害，也不因此被扣掉。
-    u.hp -= u.maxHp * (cc.hit[u.cls] ?? cc.hit.M);
+    // 彗核直接撞舰体：固定伤害，护盾不吸收这次伤害，也不因此被扣掉。偏离航线越远（擦边）伤害越低
+    const off = Math.abs(dx * c.dy - dy * c.dx) / (radius + u.radius * 0.8);
+    u.hp -= cc.hit * (1 - (1 - cc.glance) * Math.min(1, off));
     const killed = u.hp <= 0;
     if (killed) { c.wrecked++; killUnit(world, u, null); } else c.hurt++;
     world.events.push({ t: 'cometHit', u, x: u.x, y: u.y, killed, c });

@@ -1,5 +1,5 @@
 // 默认 AI · Lv6 终极武器（sim/systems/superweapon.js）。势力层每次思考调 think：
-//   研发：只在僵持期、资金宽裕、母星安稳时才往 Lv6 投钱（F.ai.swGo，research.js 读取）；
+//   研发：和其他档位一样由 research.js 照常推进，这里不管；
 //   建造与充能：攒够钱、家门口没有敌情就开工 / 充能，攒钱期间排产给它留款（F.ai.swHold，economy.js 读取）；
 //   开火：充满后比较打舰队与打基地（重创不摧毁）的分量，够门槛就打分量大的；家门口有敌军时只打舰队、门槛放低；
 //   入侵期间只打入侵者。
@@ -18,13 +18,11 @@ function stable(world, F, a) {
 
 export function think(world, F) {
   const def = SUPERWEAPONS[F.def.superweapon];
-  F.ai.swGo = false;
   F.ai.swHold = 0;
   if (!def || !F.alive) return;
   const c = world.cfg.superweapon, a = c.ai, S = F.sw;
   const calm = stable(world, F, a);
-  // 研发：只在资金宽裕的僵持期立项；立项后的研发由 research.js 照常推进
-  if (!F.tech.known.superweapon) { F.ai.swGo = calm && F.credits >= a.researchCredits; return; }
+  if (!F.tech.known.superweapon) return;
   if (S.phase === 'none') {
     if (!F.home.alive || F.ai.threat > 0) return;
     const cost = UNIT_DEFS[def.structure].cost;

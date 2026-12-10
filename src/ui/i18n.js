@@ -50,7 +50,7 @@ const zh = {
     invResult: { repelled: '入侵已被击退', overrun: '星域沦陷' },
     rankCols: ['排名', '势力', '得分', '击毁入侵舰'],
   },
-  tier: { small: '小型舰', medium: '中型舰', large: '大型舰', capital: '主力舰', flagship: '旗舰', superweapon: 'Lv6 终极武器' },
+  tier: { small: '小型舰', medium: '中型舰', large: '大型舰', capital: '主力舰', flagship: '旗舰', superweapon: '终极武器' },
   target: { P: '来袭导弹', none: '—' },
   kills: '击毁', hull: '船体', shield: '护盾',
   feed: {
@@ -143,7 +143,7 @@ const en = {
     invResult: { repelled: 'Invasion repelled', overrun: 'Sector overrun' },
     rankCols: ['Rank', 'Faction', 'Score', 'Invaders killed'],
   },
-  tier: { small: 'Light', medium: 'Medium', large: 'Heavy', capital: 'Capital', flagship: 'Flagship', superweapon: 'Lv6 superweapon' },
+  tier: { small: 'Light', medium: 'Medium', large: 'Heavy', capital: 'Capital', flagship: 'Flagship', superweapon: 'Superweapon' },
   target: { P: 'Incoming missile', none: '—' },
   kills: 'Kills', hull: 'Hull', shield: 'Shield',
   feed: {
