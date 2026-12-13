@@ -2,13 +2,20 @@
 // 数值参数在 data/balance.js 的 ai 段与各势力的 doctrine 里。
 import { TIERS, UNIT_DEFS, WEAPONS } from '../../../../data/index.js';
 import { facilitySlotPos, buildFacility } from '../../../entities.js';
+import { hullCount, payForUnit, startHull } from '../../../systems/production.js';
 import { hostileStrength } from '../../kit.js';
 import { bestPlatform, freePlatformSlot, deployPlatform } from '../../../systems/platforms.js';
 import { think as superweaponThink } from './superweapon.js';
+import { hypot } from '../../../math.js';
 
 // 每次势力层思考调用一次（流亡与出局时不调）。决战里生产线停摆，只剩研发比例与工厂舰进退。
 export function think(world, F) {
-  chooseTechShare(world, F);
+  if (world.player !== F) chooseTechShare(world, F);
+  else if (!F.autoBuild) {
+    if (F.sw.phase === 'ready') superweaponThink(world, F);
+    relocate(world, F);
+    return;
+  }
   superweaponThink(world, F);   // Lv6 终极武器：研发门槛、建造、充能、开火（决战中照样可以充能开火）
   if (!world.finale) {
     expand(world, F);
@@ -19,15 +26,6 @@ export function think(world, F) {
 }
 
 // ── 排产 ──────────────────────────────────────────────
-
-// 某舰种在场与在建的数量（旗舰这类有数量上限的要用）
-function fielded(world, F, id) {
-  let n = 0;
-  for (const u of world.units) if (u.alive && u.f === F.idx && u.defId === id) n++;
-  for (const fac of F.facs) for (const s of fac.prod.slots) if (s.hull === id) n++;
-  if (F.ai.want === id) n++;
-  return n;
-}
 
 function introducingTier(F) {
   const tier = TIERS[F.tech.level - 1];
@@ -51,7 +49,7 @@ function pickHull(world, F, budget = Infinity) {
     const debut = h.tier === firstTier;
     const window = debut ? Math.max(patience, pc.firstTier.patience) : patience;
     if (!F.tech.known[h.tier] || h.cost > budget || h.cost > F.credits + F.income * pc.lookahead * window) continue;
-    if (h.limit && fielded(world, F, id) >= h.limit) continue;
+    if (h.limit && hullCount(world, F, id) + Number(F.ai.want === id) >= h.limit) continue;
     const counter = share.S * h.counters.S + share.M * h.counters.M + share.L * h.counters.L;
     const have = ownTotal > 0 ? (own[id] || 0) / ownTotal : 0;
     // 越克制当前敌人越想造；已经占比很高的舰种降权，保持混编
@@ -74,6 +72,7 @@ function pickHull(world, F, budget = Infinity) {
       // 短射程光束舰遇到导弹封锁时，需要先补能跟随主力前推的点防舰。
       preference *= convoy.escortWeight;
     }
+    if (F.brain.hullWeight) preference *= F.brain.hullWeight(F,h);
     const wgt = (base * preference * (0.4 + 1.6 * counter)) / (1 + 2.5 * have);
     opts.push(id, wgt);
     sum += wgt;
@@ -126,10 +125,7 @@ function produce(world, F) {
         if (substitute) { id = substitute; cost = UNIT_DEFS[id].cost; F.ai.lastBridge = world.time; }
       }
       if (F.credits < cost + hold) return;
-      F.credits -= cost;
-      world.events.push({ t: 'spend', f: F.idx, amount: cost, what: UNIT_DEFS[id].name });   // 只给界面看，不影响模拟
-      s.hull = id;
-      s.progress = 0;
+      startHull(world, F, s, id);
       if (UNIT_DEFS[id].tier === introducingTier(F)) F.ai.orderedTier = UNIT_DEFS[id].tier;
       if (!keep || id === F.ai.want || F.ai.threat > 0) F.ai.want = null;
     }
@@ -171,8 +167,7 @@ function expand(world, F) {
     if (danger < safety) { slot = k; safety = danger; }
   }
   if (slot < 0) return;
-  F.credits -= def.cost;
-  world.events.push({ t: 'spend', f: F.idx, amount: def.cost, what: def.name });
+  payForUnit(world, F, def);
   buildFacility(world, F, slot, false);
 }
 
@@ -210,9 +205,8 @@ function fortify(world, F) {
     slot = freePlatformSlot(world, F, null);
   }
   if (slot < 0) return;
-  F.credits -= cost;
+  payForUnit(world, F, UNIT_DEFS[id]);
   F.ai.lastFort = world.time;
-  world.events.push({ t: 'spend', f: F.idx, amount: cost, what: UNIT_DEFS[id].name });
   deployPlatform(world, F, id, node, slot);
 }
 
@@ -231,7 +225,7 @@ function relocate(world, F) {
     if (mf) {
       // 保守机动工厂舰：仅在全场安全且战力不落明显下风时适度前推；遇险立刻退回母星背向战场一侧的防空与维修伞下
       const side = (i++ & 1 ? 1 : -1) * 260;
-      const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = Math.hypot(dx, dy) || 1;
+      const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = hypot(dx, dy) || 1;
       const fx = F.home.x + dx * mob.advance * mf.advanceMul - (dy / d) * side;
       const fy = F.home.y + dy * mob.advance * mf.advanceMul + (dx / d) * side;
       const nearDanger = hostileStrength(world, fac.x, fac.y, mf.dangerRadius, F.idx);
@@ -242,7 +236,7 @@ function relocate(world, F) {
         p.x = fx; p.y = fy;
       } else if (mf.evadeThreat && F.ai.threat > 0) {
         // 遇袭时直接躲到母星背向来敌的一侧，避免机械退向地图外侧反而撞进侧翼偷袭敌群
-        const tx = F.ai.threatX - F.home.x, ty = F.ai.threatY - F.home.y, td = Math.hypot(tx, ty) || 1;
+        const tx = F.ai.threatX - F.home.x, ty = F.ai.threatY - F.home.y, td = hypot(tx, ty) || 1;
         p.x = F.home.x - (tx / td) * mf.rearDist - (ty / td) * (side * 0.7);
         p.y = F.home.y - (ty / td) * mf.rearDist + (tx / td) * (side * 0.7);
       } else {
@@ -254,7 +248,7 @@ function relocate(world, F) {
       const safe = fac.hp > fac.maxHp * 0.55 && world.time - fac.lastHit > 12 && F.ai.threat <= 0;
       if (safe) {
         const side = (i++ & 1 ? 1 : -1) * 300;
-        const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = Math.hypot(dx, dy) || 1;
+        const dx = world.cx - F.home.x, dy = world.cy - F.home.y, d = hypot(dx, dy) || 1;
         p.x = F.home.x + dx * mob.advance - (dy / d) * side;
         p.y = F.home.y + dy * mob.advance + (dx / d) * side;
       }

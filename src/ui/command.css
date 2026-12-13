@@ -1,0 +1,222 @@
+/* 指挥席。顶栏和控制条沿用实时测量的高度，中部始终留给星图。 */
+#stage:has(+ #hud.commanding) { cursor:crosshair }
+#hud.commanding {
+  --deck:296px; --gap:14px; --map:188px;
+  --above:calc(var(--ctl-h,44px) + 22px); --below:calc(var(--top-h,110px) + 12px);
+  --lab:#9fc4ff; --gold:#ffd98a; --gain:#8fd9a0;
+}
+/* 收紧对局概览，规则说明仍可悬停查看。 */
+@media (min-width:901px) and (min-height:561px) {
+  .commanding .top { gap:12px }
+  .commanding .meta { padding-top:0; width:142px; font-size:10px }
+  .commanding .meta .rule { margin-top:4px }
+  .commanding .meta b { display:inline; margin-left:6px; font-size:11px }
+  .commanding .meta .rule i:not(.egs) { display:none }
+  .commanding .card { container-type:inline-size; padding:6px 9px }
+  .commanding .card .bar { margin:4px 0 }
+  #hud.commanding .card .row { display:flex; gap:5px; overflow:hidden }
+  #hud.commanding .card .row span { flex-direction:row; align-items:baseline; gap:3px; white-space:nowrap }
+  .commanding .card .row b { font-size:12px }
+  .commanding .card .row em { color:#8c9bb8 }
+  .commanding .card .eco { margin-top:4px; padding-top:3px }
+  .commanding .card .eco .cr { font-size:13px }
+  .commanding .card :is(.stance,.tech) { display:none }
+  @container (max-width:202px) {
+    #hud.commanding .card .row span:nth-child(n+3), .commanding .card .mo { display:none }
+    #hud.commanding .card .row { justify-content:flex-start; gap:12px }
+  }
+  @container (max-width:150px) {
+    .commanding .card .nm .nf,.commanding .card .pops { display:none }
+    .commanding .card .nm .ns { display:inline }
+  }
+}
+.commanding .card.owned { border-color:var(--c); box-shadow:inset 0 0 18px color-mix(in srgb,var(--c) 12%,transparent) }
+.commanding .help,.commanding:not(.watching) .follow,.commanding .controls .touch { display:none }
+.commanding .banner { top:var(--below); font-size:16px; max-width:calc(100vw - var(--deck) * 2 - 60px); text-align:center; white-space:normal; letter-spacing:.12em }
+.commanding .feed { top:var(--below); max-height:calc(100% - var(--below) - var(--map) - var(--above) - 62px); overflow:hidden }
+.commanding .mapwrap { width:var(--map); height:var(--map); transform:none; left:var(--gap); bottom:var(--gap) }
+.commanding .mapwrap canvas { width:100%!important; height:100%!important }
+.commanding .controls { z-index:3; gap:3px }
+.commanding .end { z-index:9 }
+#hud .cmd,.cmd .cmd-state { pointer-events:none; font-variant-numeric:tabular-nums }
+.cmd [hidden] { display:none!important }
+.cmd .glass {
+  position:absolute; pointer-events:auto; background:rgba(9,14,25,.89); border:1px solid rgba(151,184,235,.22);
+  border-radius:9px; box-shadow:0 6px 24px #02061380; backdrop-filter:blur(8px)
+}
+.cmd button { font:inherit; color:inherit; cursor:pointer; font-variant-numeric:tabular-nums }
+.cmd button:disabled { opacity:.4; cursor:default; background-color:transparent }
+.cmd button:focus-visible,.cmd input:focus-visible { outline:2px solid var(--lab); outline-offset:-2px }
+.cmd .btn { font-size:12px; min-height:29px; padding:4px 8px; white-space:nowrap; color:#c7d2e7 }
+.cmd .btn:is(:hover,[aria-pressed=true]):enabled { color:white; background:#abc6ff24 }
+.cmd .btn:is(.on,[aria-pressed=true]) { color:#081020; background:var(--own) }
+.cmd .pair { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.cmd kbd { font:11px/1.3 ui-monospace,monospace; color:#aab8cf; padding:1px 4px; background:#a1bbef17; border-radius:4px; margin-left:6px }
+.cmd small { color:#97a9c5; font-size:11px }
+.cmd .meter { display:block; height:4px; border-radius:4px; background:#94b1db24; overflow:hidden }
+.cmd .meter > i { display:block; background:var(--gain); height:100%; transition:width .15s }
+.cmd-dock {
+  right:var(--gap); top:var(--below); width:var(--deck); max-height:calc(100% - var(--below) - var(--above) - 6px);
+  display:flex; flex-direction:column; overflow:hidden; z-index:2;
+}
+.cmd .cmd-dock { border-left:2px solid var(--own) }
+.cmd .cmd-head {
+  color:var(--own); background:linear-gradient(110deg,color-mix(in srgb,var(--own) 13%,transparent),transparent);
+  display:flex; align-items:center; gap:8px; padding:9px 12px; min-height:44px; border:none; width:100%;
+}
+.cmd-head .name { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; margin-right:auto }
+.cmd-head .name:before { content:''; display:inline-block; width:7px; height:7px; background:var(--own); border-radius:50%; margin-right:6px }
+.cmd .funds { color:var(--gold); font-size:22px; line-height:1.15; font-weight:600 }
+.cmd .income { color:var(--gain); font-size:11px }
+.cmd .caret { font-size:17px; color:var(--text); margin-left:3px }
+.cmd .ratio,.cmd .tabs,.cmd .wallet,.cmd .touch-only,.cmd-bar :is([data-act=box],[data-act=add]) { display:none }
+.cmd-dock.folded .ratio { display:inline; color:var(--lab) }
+.cmd-dock.folded .funds { font-size:17px }
+.cmd-dock.folded > :not(.cmd-head) { display:none }
+.cmd-body,.cmd-keys,.cmd .groups { overflow:auto; scrollbar-width:thin; scrollbar-color:#8baad547 transparent; overscroll-behavior:contain; touch-action:pan-y }
+.cmd-dock section,.cmd-dock footer,.cmd .lock { padding:11px 12px; border-top:1px solid var(--line); font-size:12px }
+.cmd .lock { color:var(--gold) }
+.cmd .project,.cmd .industry { color:#bac7dc; font-size:11px }
+.cmd .budget { color:var(--lab) }
+.cmd .budget input { width:100%; margin:6px 0; accent-color:var(--lab); cursor:ew-resize; touch-action:none }
+.cmd .budget input:disabled { opacity:.4; cursor:default }
+.cmd .budget .meter { margin-top:5px }
+.cmd .budget .meter i { background:var(--lab) }
+.cmd .research:not(:empty) { margin-top:10px; grid-template-columns:1fr }
+.cmd .research .offer { flex-direction:row; justify-content:space-between; align-items:center; background:#92baff12; border-color:#92baff42; color:var(--lab) }
+.cmd .production label { cursor:pointer; display:flex; align-items:center; gap:5px; color:#c6d6ef }
+.cmd .production input { margin:0; accent-color:var(--own); width:15px; height:15px }
+.cmd .berths { display:flex; flex-wrap:wrap; gap:4px; margin-top:7px; align-items:center }
+.cmd .berths i { display:grid; place-items:center; width:22px; height:22px; color:white; border:1px dashed #91aede4f; border-radius:4px; font-size:10px; font-style:normal }
+.cmd .berths i[title] { border:1px solid var(--own); background:linear-gradient(to top,color-mix(in srgb,var(--own) 52%,transparent) var(--progress),transparent var(--progress)) }
+.cmd h4 { font-size:11px; color:#95a6c1; margin:9px 0 5px; font-weight:500; letter-spacing:.1em }
+.cmd .offers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
+.cmd .offer {
+  display:flex; align-items:flex-start; flex-direction:column; gap:2px; padding:6px 8px; font-size:12px;
+  border:1px solid #9dbdfa24; border-radius:6px; background:#7e9ece0e; text-align:left
+}
+.cmd .offer:only-child { grid-column:1/-1; flex-direction:row; justify-content:space-between; align-items:center; min-height:34px }
+.cmd .offer span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cmd .offer b { color:var(--gold); font-size:11px }
+.cmd .offer:disabled b { color:#aab7ca }
+.cmd .offer.short { opacity:.83 }
+.cmd .offer.short b { color:#ffc94a }
+.cmd .offer:enabled:hover { background:#adc7f51c; border-color:var(--own) }
+.cmd .fleet-actions { display:flex; gap:6px; margin:8px 0 5px }
+.cmd .fleet-actions .btn { flex:1; padding:5px; background:#6986aa1a; border:1px solid #9dbdfa24 }
+.cmd .fleet-actions .btn:enabled { color:var(--own) }
+.cmd .split-hint { display:block; line-height:1.45 }
+.cmd .groups { max-height:420px; margin-top:6px }
+.cmd .groups > div { display:flex; border-radius:5px; align-items:stretch }
+.cmd .groups .marked { background:color-mix(in srgb,var(--own) 14%,transparent) }
+.cmd .groups .btn:first-child { flex:1; display:flex; position:relative; gap:7px; align-items:center; min-width:0; padding:6px 7px 9px }
+.cmd .groups .btn:last-child { font-size:17px; min-width:32px }
+.cmd .groups em { font-style:normal; color:var(--own); font-weight:600 }
+.cmd .groups span { flex:1; overflow:hidden; text-overflow:ellipsis; text-align:left }
+.cmd .groups .meter { position:absolute; bottom:4px; left:7px; right:7px; height:2px }
+.cmd footer { display:flex; align-items:center; justify-content:space-between; color:var(--dim); padding:4px 12px 4px 6px }
+.cmd-view,.cmd-bar { display:flex; align-items:center; gap:2px; padding:4px }
+.cmd-view { left:var(--gap); bottom:calc(var(--gap) + var(--map) + 9px); width:max(188px,var(--map)); justify-content:space-between }
+.cmd-view .btn { flex:1; font-size:16px; line-height:1; padding:3px }
+.cmd-bar,.cmd-note,.cmd-state,.cmd-keys { position:absolute; left:50%; transform:translateX(-50%) }
+.cmd-bar { bottom:var(--above); min-height:54px; width:min(560px,calc(100vw - (var(--deck) + 26px)*2)); padding:5px 7px; z-index:1 }
+.cmd .summary { flex:1; min-width:0; margin:0 6px; font-size:12px; text-align:left; background:none; border:0; padding:0 }
+.cmd .summary strong::before { content:'▴ '; color:var(--own) }
+.cmd .summary:hover strong { color:var(--own) }
+.cmd .summary :is(strong,small) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cmd .summary .meter { margin-top:4px; height:3px }
+.cmd-bar .btn { padding:6px 7px; min-height:34px }
+.cmd-bar .btn:not(:disabled) { background:#6986aa1a }
+.cmd-bar [data-act=clear] { font-size:16px; width:28px }
+.cmd-bar .btn[data-act=all] { color:var(--own) }
+.cmd-bar.empty :is([data-act=stop],[data-act=return],[data-act=focus],[data-act=clear]) { display:none }
+.cmd .cmd-note,.cmd .cmd-hint { pointer-events:none; padding:6px 11px; font-size:12px; z-index:5; max-width:88vw }
+.cmd-note { bottom:calc(var(--above) + 64px); border-left:2px solid currentColor!important }
+.cmd .cmd-state { top:var(--below); display:flex; flex-direction:column; align-items:center; gap:8px; width:min(390px,calc(100vw - 24px)) }
+.cmd-state .glass { position:relative; padding:6px 13px; font-size:12px }
+.cmd-state .paused,.cmd-state .exile { color:#ffd27a; border-radius:24px; border-color:#ffd27a4d }
+.cmd .exile { border-radius:9px; text-align:center }
+.cmd .exile .meter { margin:5px 0 }
+.cmd-state .alert { color:#ff9676; border-color:#ff967659 }
+.cmd .brief { width:100%; color:#b5c5df; line-height:1.8; padding:7px 13px 12px }
+.cmd .brief strong { color:var(--gold); font-size:14px; letter-spacing:.08em }
+.cmd .brief [data-act=start] { margin-top:9px; background:var(--own); color:#071220; font-weight:650; width:100% }
+.cmd .brief [data-act=start]:hover { color:#071220; background:color-mix(in srgb,var(--own) 80%,white) }
+.cmd .brief kbd { color:#112039; background:#0814211c }
+.cmd .cmd-keys { top:50%; transform:translate(-50%,-50%); width:min(390px,94vw); max-height:88%; padding:11px 16px 15px; z-index:6; background:#080f1bf7 }
+.cmd-keys p { color:#aabbda; font-size:12px; line-height:1.7 }
+.cmd-keys .pair { padding:4px 0 }
+.cmd-keys kbd { margin-left:0 }
+@media (max-width:1180px) {
+  #hud.commanding { --deck:264px; --map:154px }
+  .cmd-bar kbd { display:none }
+  .cmd .cmd-bar { width:min(460px,calc(100vw - 2*var(--deck) - 44px)) }
+  .commanding .mapwrap { bottom:var(--above) }
+  .cmd-view { bottom:calc(var(--above) + var(--map) + 8px) }
+  .commanding .controls .btn { padding:5px 6px }
+}
+@media (max-width:1000px),(max-height:600px) {
+  #hud.commanding { --gap:8px; --map:120px; --above:calc(var(--ctl-h,44px) + 16px + env(safe-area-inset-bottom)) }
+  .commanding .mapwrap { bottom:calc(var(--above) + 59px) }
+  .commanding .controls { bottom:max(6px,env(safe-area-inset-bottom)); gap:1px }
+  .commanding .controls .btn { padding:4px; min-width:28px; font-size:11px }
+  .commanding .controls .seg-opt { padding:4px 5px }
+  .commanding .clock { min-width:50px; padding:0 6px }
+  .cmd .cmd-bar { width:min(488px,calc(100vw - 24px)) }
+  .cmd .cmd-dock { max-height:calc(100% - var(--below) - var(--above) - 64px) }
+  .cmd-view { bottom:calc(var(--above) + var(--map) + 64px); width:163px }
+  .cmd .cmd-state { width:min(325px,calc(100vw - var(--deck) - 38px)); left:min(50%,calc(100% - var(--deck) - 183px)) }
+  .commanding .banner { max-width:calc(100% - 30px) }
+}
+@media (pointer:coarse),(max-width:600px) {
+  .cmd .kbd-only,.cmd kbd:not(.cmd-keys kbd),.cmd-bar [data-act=focus] { display:none }
+  .cmd .touch-only,.cmd-bar :is([data-act=box],[data-act=add]) { display:block }
+  .cmd .btn,.cmd .offer { min-height:40px }
+  .cmd .cmd-head { min-height:48px }
+  .cmd .budget input { height:30px }
+  .cmd-view .btn { min-width:30px }
+  .cmd .berths i { width:26px; height:26px }
+}
+@media (max-height:560px) {
+  #hud.commanding { --deck:248px; --map:96px }
+  /* 横屏手机将简报缩成单行，不挡位于屏幕中心的集结点。 */
+  .cmd .brief { display:flex; align-items:center; gap:4px; line-height:1.3; padding:4px 6px; width:max-content; max-width:100% }
+  .cmd .brief .pair { order:1 }
+  .cmd .brief .pair strong,.cmd .brief .kbd-only,.cmd .brief .touch-only { display:none }
+  .cmd .brief [data-act=start] { margin:0; width:auto }
+  .cmd .brief .btn { min-height:32px }
+  .cmd .cmd-state .paused { font-size:11px }
+  .cmd .cmd-state { width:min(325px,calc(100vw - var(--deck) - 160px)); left:calc((100% - var(--deck) + 140px)/2) }
+  .cmd-view { bottom:calc(var(--above) + 59px); left:calc(15px + var(--map)); width:42px; flex-direction:column }
+  .cmd-view .btn { min-height:30px }
+  .commanding .controls .btn.cam { max-width:105px; flex-shrink:0 }
+  .cmd-view :is([data-view=in],[data-view=out]),.cmd-dock footer { display:none }
+  .cmd .cmd-body { min-height:0 }
+}
+@media (max-width:600px) {
+  #hud.commanding { --map:108px; --above:calc(var(--ctl-h,75px) + 14px + env(safe-area-inset-bottom)) }
+  .commanding .controls { column-gap:3px; padding:4px 2px }
+  .commanding .controls .btn { min-height:30px; font-size:11px }
+  .commanding .controls .sp { min-width:36px }
+  .commanding .controls .seg-ico { display:none }
+  .cmd .cmd-state { left:50%; width:min(340px,calc(100% - 20px)) }
+  .cmd .cmd-bar { width:calc(100vw - 12px); padding:4px; gap:2px }
+  .cmd-bar .btn { font-size:11px; padding:4px 6px; min-width:34px }
+  .cmd-bar .summary { font-size:11px; margin:0 3px }
+  .cmd-bar .summary small,.cmd-bar:not(.empty) [data-act=all] { display:none }
+  .cmd .cmd-bar .wallet { display:block; color:var(--gold); font-weight:600 }
+  .cmd .cmd-dock { top:auto; bottom:calc(var(--above) + 60px); right:6px; left:6px; width:auto; max-height:min(60vh,calc(100% - var(--below) - var(--above) - 66px)); background:#0b1120f7 }
+  .cmd-dock.folded { display:none }
+  .cmd .tabs { display:flex; gap:4px; padding:0 10px 8px }
+  .cmd .tabs .btn { flex:1 }
+  .cmd-dock:not([data-page="0"]) [data-page="0"],.cmd-dock:not([data-page="1"]) [data-page="1"],.cmd-dock:not([data-page="2"]) [data-page="2"] { display:none }
+  .cmd-view { bottom:calc(var(--above) + 60px); left:calc(14px + var(--map)); width:42px; flex-direction:column }
+  .cmd-view .btn { width:100%; min-height:34px }
+  .cmd-view :is([data-view=in],[data-view=out]) { display:none }
+  .cmd .cmd-note { bottom:calc(var(--above) + 60px); left:auto; right:6px; transform:none; max-width:calc(100% - 176px) }
+}
+@media (max-width:370px) {
+  .cmd-bar .btn { min-width:30px; padding:3px 4px }
+  .commanding .controls .btn { padding:4px 3px }
+  .cmd .cmd-bar:not(.empty) .summary strong { font-size:10px }
+}

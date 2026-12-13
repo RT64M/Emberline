@@ -10,14 +10,20 @@ const L = norm([-0.55, -0.65, 0.78]);
 const H = norm([L[0], L[1], L[2] + 1]);
 function norm(v) { const k = 1 / Math.hypot(...v); return v.map((x) => x * k); }
 
-export const LIGHT = { ambient: 0.2, diffuse: 1.05, spec: 0.45, shine: 18, rim: 0.4 };
+export const LIGHT = { ambient: 0.225, diffuse: 1.02, spec: 0.53, shine: 27, rim: 0.57 };
 
 const tint = (c, k, base) => base.map((b, i) => b + (c[i] - b) * k);
 export const MATERIALS = {
-  hull: { albedo: (c) => tint(c, 0.1, [132, 132, 134]), spec: 1 },       // 主装甲：暖灰钢
-  plate: { albedo: (c) => tint(c, 0.06, [84, 87, 95]), spec: 0.8 },     // 侧裙 / 倒角：深一档的钢
-  deck: { albedo: (c) => tint(c, 0.08, [104, 106, 112]), spec: 0.6 },       // 甲板
-  dark: { albedo: () => [40, 43, 52], spec: 0.3 },                         // 格栅、凹槽、炮管内侧
+  gold: { albedo: () => [235,181,99], spec:1.55, glow:.16 },
+  copper: { albedo: c => tint(c,.25,[186,105,66]), spec:1.45 },
+  opal: { albedo: c => tint(c,.56,[162,183,255]), spec:1.35, glow:.19 },
+  pearl: { albedo: c => tint(c,.43,[102,52,115]), spec:1.7 },
+  basalt: { albedo: () => [53,49,60], spec:.22 },
+  ore: { albedo: () => [158,119,90], spec:1.2 },
+  hull: { albedo: (c) => tint(c, 0.16, [169, 177, 194]), spec: 1 },       // 主装甲：暖灰钢
+  plate: { albedo: (c) => tint(c, 0.06, [84, 98, 125]), spec: 0.8 },     // 侧裙 / 倒角：深一档的钢
+  deck: { albedo: (c) => tint(c, 0.08, [97, 112, 137]), spec: 0.6 },       // 甲板
+  dark: { albedo: () => [23, 30, 43], spec: 0.3 },                         // 格栅、凹槽、炮管内侧
   gun: { albedo: () => [84, 88, 98], spec: 1.2 },                          // 炮管
   paint: { albedo: (c) => tint(c, 0.85, [60, 60, 60]), spec: 0.7 },        // 势力色涂装
   glass: { albedo: (c) => tint(c, 0.35, [255, 246, 220]), emit: true },    // 舰桥舷窗
@@ -33,12 +39,23 @@ export const MATERIALS = {
   inlay: { albedo: (c) => tint(c, 0.35, [120, 136, 150]), spec: 0.9 },
   crystal: { albedo: (c) => tint(c, 0.75, [230, 250, 255]), spec: 1.6, glow: 0.45 },
   // 灰烬：发黑的炮铁、锈红的装甲、黄黑警示条
-  gunmetal: { albedo: (c) => tint(c, 0.06, [78, 78, 82]), spec: 0.9 },
-  rust: { albedo: (c) => tint(c, 0.2, [98, 66, 56]), spec: 0.5 },
+  gunmetal: { albedo: (c) => tint(c, 0.06, [83, 91, 108]), spec: 0.9 },
+  rust: { albedo: (c) => tint(c, 0.2, [136, 74, 56]), spec: 0.5 },
   hazard: { albedo: () => [214, 170, 52], spec: 0.5 },
+  // 深渊军团（入侵者）：焦黑发亮的黑曜石甲片、烧过的炭色骨架，缝隙与符文里透出的邪能，白热的核心
+  obsidian: { albedo: (c) => tint(c, 0.05, [43, 39, 67]), spec: 2.2 },
+  char: { albedo: (c) => tint(c, 0.1, [76, 65, 87]), spec: 0.5 },
+  rune: { albedo: (c) => tint(c, 0.7, [30, 30, 30]), spec: 0.4, glow: 0.6 },
+  fel: { albedo: (c) => tint(c, 0.9, [255, 255, 255]), emit: true },
+  felcore: { albedo: (c) => tint(c, 0.3, [250, 255, 235]), emit: true },
+  void: { albedo: () => [6, 8, 10], emit: true },                         // 裂隙与奇点的黑芯：不受光照
   // 小行星
   rock: { albedo: () => [92, 94, 104], spec: 0.25 },
   rock2: { albedo: () => [70, 72, 82], spec: 0.2 },
+  // 彗核：泛蓝的冰晶，自带一点亮度；冰缝自发光
+  ice: { albedo: () => [178, 200, 240], spec: 1.8, glow: 0.35 },
+  ice2: { albedo: () => [128, 148, 206], spec: 1.4, glow: 0.25 },
+  iceGlow: { albedo: () => [232, 242, 255], emit: true },
 };
 
 const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -58,7 +75,12 @@ function compute(model, col, rot) {
     const sp = LIGHT.spec * (m.spec || 0) * Math.pow(h, LIGHT.shine) * 255;
     const back = Math.max(0, -(nx * L[0] + ny * L[1])) * (1 - nz);   // 背着光的斜面：补势力色轮廓光
     const k = LIGHT.ambient + LIGHT.diffuse * d + (m.glow || 0);   // glow：自带一部分亮度（晶体、肉囊），背光面也不全黑
-    out[i] = pack(a[0] * k + sp + col[0] * LIGHT.rim * back, a[1] * k + sp + col[1] * LIGHT.rim * back, a[2] * k + sp + col[2] * LIGHT.rim * back);
+    // 冷天光沿下缘反射，斜面越陡镜面色越强。明面稍暖，避免纯白覆盖阵营色。
+    const sky = Math.pow(Math.max(0, nx*.51 + ny*.85), 3) * (.4 + (m.spec || 0)*.6);
+    const rim = LIGHT.rim*back;
+    out[i] = pack(a[0]*k*1.04 + sp + col[0]*rim + 15*sky,
+      a[1]*k + sp*.975 + col[1]*rim + 34*sky,
+      a[2]*k*.98 + sp*.92 + col[2]*rim + 59*sky);
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { foe } from '../relations.js';
+import { cos, hypot, sin } from '../math.js';
 
 // AI 公共工具：各套 AI 都可以直接用的感知查询与几何。只读世界状态，不做任何决定。
 // 阵型几何、轨道预判、编队目标点都只在这里定义一处；镜头（ui/director.js）也读 orderPoint。
@@ -11,7 +12,7 @@ export function cruiseFactor(world, u) {
   if (t?.alive && foe(world, t.f, u.f)) {
     let reach = 0;
     for (const m of t.mounts) if (m.w.targets.includes(u.cls)) reach = Math.max(reach, m.w.range);
-    if (Math.hypot(t.x - u.x, t.y - u.y) - u.radius <= reach + u.def.speed * ac.cruiseContactLead) return 1;
+    if (hypot(t.x - u.x, t.y - u.y) - u.radius <= reach + u.def.speed * ac.cruiseContactLead) return 1;
   }
   return ac.cruiseBySides?.[world.sides] ?? ac.cruise;
 }
@@ -34,7 +35,7 @@ export function formationSlot(sq, i, cfg, out) {
   const cols = cfg.wingRanks * 2 + 1;
   const j = i % cols, rank = (j + 1) >> 1, side = j & 1 ? 1 : -1;
   const fx = -rank * WING_STEP_BACK - Math.floor(i / cols) * cfg.rearSpacing, fy = j === 0 ? 0 : side * rank * WING_STEP_SIDE;
-  const c = Math.cos(sq.heading), s = Math.sin(sq.heading);
+  const c = cos(sq.heading), s = sin(sq.heading);
   out.x = sq.ax + fx * c - fy * s;
   out.y = sq.ay + fx * s + fy * c;
 }
@@ -58,15 +59,15 @@ export function orbitAt(body, seconds, out) {
   if (!o) { out.x = body.x; out.y = body.y; return out; }
   orbitAt(o.parent, seconds, out);
   const a = o.a + o.w * seconds;
-  out.x += Math.cos(a) * o.r;
-  out.y += Math.sin(a) * o.r;
+  out.x += cos(a) * o.r;
+  out.y += sin(a) * o.r;
   return out;
 }
 
 export function interceptOrbit(body, x, y, speed, horizon, out) {
-  let t = Math.min(horizon, Math.hypot(body.x - x, body.y - y) / speed);
+  let t = Math.min(horizon, hypot(body.x - x, body.y - y) / speed);
   orbitAt(body, t, out);
-  t = Math.min(horizon, Math.hypot(out.x - x, out.y - y) / speed);
+  t = Math.min(horizon, hypot(out.x - x, out.y - y) / speed);
   orbitAt(body, t, out);
   return t;
 }

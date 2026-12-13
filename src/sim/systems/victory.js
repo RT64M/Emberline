@@ -3,6 +3,7 @@
 // 终局机制（data/endgames.js）：finale 为 false 的机制没有剥蚀、决战与自燃；机制可以让全场（world.lastStand）
 // 「母星没了舰队照打、不能复国」；world.holdEnd 时只剩一方也不结束，由机制自己调 endMatch 收场。入侵者（F.invader）不在这里判。
 import { canExile, beginExile } from './exile.js';
+import { pow } from '../math.js';
 
 // 破城赏金：母星被舰队击毁时立刻发给击毁者。不看对方存款——被打到家门口的势力通常早就把钱花光了。
 function sack(world, F) {
@@ -66,7 +67,7 @@ function finale(world, fin) {
     // 家底厚的一方撑得久；自燃从不单独烧死某一艘残血舰，只在一家的总生命耗尽时才让它整体倒下，
     // 所以决战里的舰船是因为血少了被敌人打掉，而不是在路上自毁
     if (!world.burning) { world.burning = true; world.events.push({ t: 'burn' }); }
-    const dmg = fin.burnDps * Math.pow(2, burnT / fin.burnDouble) * world.dt;
+    const dmg = fin.burnDps * pow(2, burnT / fin.burnDouble) * world.dt;
     const pool = world.factions.map(() => 0);
     for (const u of world.units) if (u.alive) pool[u.f] += u.hp;
     for (const u of world.units) {
@@ -107,7 +108,7 @@ function eliminate(world) {
     if (K && K.alive && F.credits > 1) {
       const amount = F.credits * world.cfg.conquest.loot;
       K.credits += amount;
-      world.events.push({ t: 'bounty', f: K.idx, from: F.idx, amount });
+      world.events.push({ t: 'loot', f: K.idx, from: F.idx, amount });
     }
     F.credits = 0;
     world.events.push({ t: 'eliminated', f: F.idx, by: F.killedBy });

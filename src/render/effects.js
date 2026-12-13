@@ -1,5 +1,6 @@
 import { SHIP_VIS } from './shapes.js';
 import { COMET } from './comet.js';
+import { METEOR } from './meteors.js';
 import { EMBER } from './rocks.js';
 import { createSuperweaponFx } from './swfx.js';
 // 特效：把模拟事件变成火花、闪光、冲击波、近防曳光、护盾涟漪；另外每帧按世界状态持续喷出导弹烟迹、受损舰船的烟与火星。纯表现，可以用 Math.random。
@@ -7,7 +8,8 @@ import { createSuperweaponFx } from './swfx.js';
 const MAX = 3200;
 const R = Math.random;
 
-export function createEffects() {
+// 两种画风共用事件与时序。fancy() 为模型模式增加体积光、烟尘与受损细节。
+export function createEffects({ fancy = () => true } = {}) {
   const parts = [];
   let clock = 0;   // 特效自己的时钟（随模拟时间走）   // {k, x, y, vx, vy, t, life, size, color, x2, y2}；t < 0 表示延迟出现
   const screen = { a: 0, color: '#ffe8c8', pending: 0, kick: 0 };   // 全屏闪白（渲染器读取）与延迟的镜头震动（主循环读取）
@@ -103,9 +105,8 @@ export function createEffects() {
     if (u.isHome) return homeDown(u, color);
     if (u.cls === 'S') {
       flash(x, y, 34 + r * 2, 0.3, '#ffe2b0'); flash(x, y, 22 + r, 0.45, color);
-      fireball(x, y, r * 2.2, 0.45);
       sparks(x, y, 9, 170, 0.5, '#ffc070'); debris(x, y, 3, 70, 0.9, color);
-      chunks(x, y, 2, 80, r * 0.35, 0.9);
+      if (fancy()) { fireball(x, y, r * 2.2, 0.45); chunks(x, y, 2, 80, r * 0.35, 0.9); }
       return 0.3;
     }
     if (u.cls === 'M') {
@@ -113,15 +114,24 @@ export function createEffects() {
       ring(x, y, r * 4, 0.5, color, 2.5); ring(x, y, r * 2.2, 0.35, '#ffffff', 1.5);
       sparks(x, y, 26, 220, 0.8, '#ffc070', 2); debris(x, y, 8, 90, 1.6, color);
       pops(x, y, 3, r * 1.6, r * 1.4, 0.3, '#ffcf90');
-      fireball(x, y, r * 2.6, 0.8); fireball(x + (R() - 0.5) * r, y + (R() - 0.5) * r, r * 1.8, 0.7, 0.12);
-      chunks(x, y, 6, 110, r * 0.3, 1.6);
-      flare(x, y, r * 7, 0.3, color);
+      if (fancy()) {
+        fireball(x, y, r * 2.6, 0.8); fireball(x + (R() - 0.5) * r, y + (R() - 0.5) * r, r * 1.8, 0.7, 0.12);
+        chunks(x, y, 6, 110, r * 0.3, 1.6);
+        flare(x, y, r * 7, 0.3, color);
+      }
       smoke(x, y, r * 3, 1.6, color);
       return 1.2;
     }
+    if (!u.isStructure) {
+      add({k:'wreck',shape:u.def.shape,x,y,t:0,life:u.def.flagship?3.5:2.55,size:r,angle:u.rot,dx:u.vx*.57,dy:u.vy*.57,turn:u.id%2?1:-1,color,reach:r*4+240});
+      for(let j=0;j<7;j++){
+        const d=(j-3)*r*.275;
+        add({k:'pop',x:x+Math.cos(u.rot)*d,y:y+Math.sin(u.rot)*d,t:-j*.033,life:.27,size:r*.86,color:'#ffb668'});
+      }
+    }
     const big = u.cls === 'X' ? 1.3 : u.def && u.def.flagship ? 1.6 : 1;
-    flash(x, y, r * 6 * big, 0.8 * big, '#fff3dc');
-    flash(x, y, r * 4.5 * big, 1.2 * big, color);
+    flash(x, y, r * 6 * big, 0.33 * big, '#fff3dc');
+    flash(x, y, r * 3.3 * big, 0.45 * big, color);
     ring(x, y, r * 5.5 * big, 0.9 * big, color, 4);
     ring(x, y, r * 3 * big, 0.55 * big, '#ffffff', 2.5);
     ring(x, y, r * 8 * big, 1.4 * big, color, 1.5, 0.15);
@@ -129,12 +139,14 @@ export function createEffects() {
     sparks(x, y, 26 * big, 130, 2 * big, color, 2.8);
     debris(x, y, 18 * big, 110, 2.6 * big, '#ffd2a0');
     smoke(x, y, r * 4 * big, 2.6 * big, color); smoke(x, y, r * 3 * big, 2.2 * big, '#ff9a50', 0.2);
-    fireball(x, y, r * 3 * big, 1.2 * big);
-    for (let i = 0; i < 3; i++) fireball(x + (R() - 0.5) * r * 1.6, y + (R() - 0.5) * r * 1.6, r * (1.4 + R()) * big, 0.9 * big, 0.1 + R() * 0.5);
-    chunks(x, y, Math.round(12 * big), 130, r * 0.18, 2.6 * big);
-    flare(x, y, r * 12 * big, 0.45 * big, color);
+    if (fancy()) {
+      fireball(x, y, r * 2.1 * big, .54 * big);
+      for (let i = 0; i < 3; i++) fireball(x + (R() - 0.5) * r * 1.6, y + (R() - 0.5) * r * 1.6, r * (1.4 + R()) * big, 0.51 * big, 0.075 + R() * 0.25);
+      chunks(x, y, Math.round(12 * big), 130, r * 0.18, 2.6 * big);
+      flare(x, y, r * 12 * big, 0.22 * big, color);
+    }
     // 殉爆：沿舰体追加几团延迟的小爆炸
-    for (let i = 0; i < 7 * big; i++) add({ k: 'pop', x: x + (R() - 0.5) * r * 2, y: y + (R() - 0.5) * r * 2, vx: 0, vy: 0, t: -R() * 0.9 * big, life: 0.4, size: r * (1 + R()), color: '#ffcf90' });
+    for (let i = 0; i < (u.isStructure ? 7 : 3) * big; i++) add({ k: 'pop', x: x + (R() - 0.5) * r * 2, y: y + (R() - 0.5) * r * 2, vx: 0, vy: 0, t: -R() * 0.9 * big, life: 0.4, size: r * (1 + R()), color: '#ffcf90' });
     return 6 * big;
   }
 
@@ -145,7 +157,7 @@ export function createEffects() {
       const a = R() * 6.283, d = r * Math.sqrt(R()) * 0.95;
       add({ k: 'pop', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: 0, vy: 0, t: -R() * 1.4, life: 0.5, size: r * (0.35 + R() * 0.4), color: i % 3 ? '#ffcf90' : color });
     }
-    add({ k: 'flash', x, y, vx: 0, vy: 0, t: -1.4, life: 1.4, size: r * 7, color: '#ffffff' });
+    add({ k: 'flash', x, y, vx: 0, vy: 0, t: -1.4, life: 1.4, size: r * 4.7, color: '#ffffff' });
     add({ k: 'flash', x, y, vx: 0, vy: 0, t: -1.4, life: 2.4, size: r * 5, color });
     ring(x, y, r * 9, 1.6, '#ffffff', 6, 1.4);
     ring(x, y, r * 14, 2.4, color, 5, 1.5);
@@ -155,10 +167,12 @@ export function createEffects() {
       add({ k: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -1.4, life: 1.6 + R() * 1.8, size: 2.5 + R() * 2.5, color: i % 2 ? '#ffb860' : color });
     }
     for (let i = 0; i < 6; i++) smoke(x + (R() - 0.5) * r, y + (R() - 0.5) * r, r * (2.5 + R() * 1.5), 5 + R() * 2, i % 2 ? color : '#ff8a40', 1.4 + R() * 0.4);
-    for (let i = 0; i < 8; i++) fireball(x + (R() - 0.5) * r * 1.4, y + (R() - 0.5) * r * 1.4, r * (0.8 + R() * 0.8), 1.4, R() * 1.4);
-    fireball(x, y, r * 3, 2.2, 1.4);
-    for (let i = 0; i < 40; i++) { const a = R() * 6.283, sp = 60 + R() * 260; add({ k: 'chunk', x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -1.4, life: 2.5 + R() * 2.5, size: 4 + R() * 10, rot: R() * 6.283, spin: (R() - 0.5) * 6, color: '#ffb060' }); }
-    flare(x, y, r * 16, 1.2, color);
+    if (fancy()) {
+      for (let i = 0; i < 8; i++) fireball(x + (R() - 0.5) * r * 1.4, y + (R() - 0.5) * r * 1.4, r * (0.8 + R() * 0.8), 1.4, R() * 1.4);
+      fireball(x, y, r * 2.4, 1.56, 1.4);
+      for (let i = 0; i < 40; i++) { const a = R() * 6.283, sp = 60 + R() * 260; add({ k: 'chunk', x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -1.4, life: 2.5 + R() * 2.5, size: 4 + R() * 10, rot: R() * 6.283, spin: (R() - 0.5) * 6, color: '#ffb060' }); }
+      add({ k:'flare',x,y,size:r*16,t:-1.4,life:1.2,color,reach:r*16 });
+    }
     screen.color = color; screen.a = 0; screen.pending = 1.4;
     return 8;
   }
@@ -170,14 +184,19 @@ export function createEffects() {
   const warps = new Map();   // 单位 id → 到位的时刻（特效时钟）
   function warpIn(e, col) {
     const x = e.x, y = e.y, a = e.ang ?? 0;
+    const units = e.units || [];
+    const size = Math.min(780, Math.max(220, ...units.map(u => Math.abs((u.y-y)*Math.cos(a)-(u.x-x)*Math.sin(a))+u.radius)));
+    const back = Math.max(375,...units.map(u=>(x-u.x)*Math.cos(a)+(y-u.y)*Math.sin(a)+u.radius*3));
+    add({ k:'gateFx', x:x-Math.cos(a)*back, y:y-Math.sin(a)*back, angle:a, t:0,life:1.58,size,reach:size*2,color:col });
+    const rank = {small:0,medium:1,large:2,capital:3,flagship:4};
     // 裂隙：一记白闪、势力色的光团与横向光斑，两道冲击波
-    flash(x, y, 420, 0.9, col); flash(x, y, 220, 0.45, '#ffffff');
-    flare(x, y, 1100, 0.7, col);
-    ring(x, y, 640, 1.2, col, 5); ring(x, y, 360, 0.7, '#ffffff', 2.5); ring(x, y, 900, 1.6, col, 2, WARP.spread * 0.6);
+    flash(x, y, 245, 0.6, col); flash(x, y, 108, 0.3, '#ffffff');
+    flare(x, y, 680, 0.55, col);
+    ring(x, y, 475, 1.2, col, 3.2); ring(x, y, 293, 0.7, '#ffffff', 2); ring(x, y, 900, 1.6, col, 2, WARP.spread * 0.6);
     for (const u of e.units || []) {
-      const d = R() * WARP.spread, r = u.radius * VIS, at = clock + d + WARP.travel;
+      const d = .07 + ((rank[u.def.tier]??1)*.178 + R()*.11)*WARP.spread, r = u.radius * VIS, at = clock + d + WARP.travel;
       warps.set(u.id, at);
-      add({ k: 'warp', x: u.x, y: u.y, ang: a, len: WARP.len * (0.7 + R() * 0.6), travel: WARP.travel, vx: 0, vy: 0, t: -d, life: WARP.travel + WARP.fade, size: Math.max(r, 6), color: col });
+      add({ k: 'warp', x: u.x, y: u.y, ang: a, len: back + (u.x-x)*Math.cos(a) + (u.y-y)*Math.sin(a), travel: WARP.travel, vx: 0, vy: 0, t: -d, life: WARP.travel + WARP.fade, size: Math.max(r, 6), color: col });
       // 到位：白闪 + 势力色光团 + 一圈小冲击波，往舰尾方向甩出一撮火花
       const t = -(d + WARP.travel);
       add({ k: 'flash', x: u.x, y: u.y, vx: 0, vy: 0, t, life: 0.3, size: r * 3.2 + 24, color: '#ffffff' });
@@ -191,14 +210,59 @@ export function createEffects() {
     return 1.5;
   }
 
+  // 深渊军团的进场（invWave）：和各家的跃迁反着来——不是白闪往外炸、光迹从后方冲进来，而是空间往里塌：
+  // 一圈往里收的环、沿着裂口往外劈的电弧；每艘舰原地被「撕」出来：往里收的小环、噼啪的电弧、慢慢往上飘的余烬，不拉伸舰体。
+  const ABYSS = { spread: 1.2, crack: 10 };
+  const abyssUnits = new Set();
+  function abyssIn(e, col) {
+    const x = e.x, y = e.y;
+    add({ k: 'implode', x, y, vx: 0, vy: 0, t: 0, life: 1.1, size: 900, color: col, w: 8 });
+    add({ k: 'implode', x, y, vx: 0, vy: 0, t: -0.15, life: 0.8, size: 520, color: '#eaffd8', w: 4 });
+    flash(x, y, 260, 0.7, col);
+    for (let i = 0; i < ABYSS.crack; i++) {
+      const a = R() * 6.283, r0 = 60 + R() * 120, r1 = 300 + R() * 420;
+      add({ k: 'zap', x: x + Math.cos(a) * r0, y: y + Math.sin(a) * r0, x2: x + Math.cos(a) * r1, y2: y + Math.sin(a) * r1, vx: 0, vy: 0, t: -R() * 0.4, life: 0.35 + R() * 0.3, size: 1, color: i % 3 ? col : '#eaffd8', seed: R() * 100 });
+    }
+    for (const u of e.units || []) {
+      const d = R() * ABYSS.spread, r = u.radius * VIS, t = -d;
+      warps.set(u.id, clock + d);
+      abyssUnits.add(u.id);
+      add({ k: 'implode', x: u.x, y: u.y, vx: 0, vy: 0, t: t + 0.35, life: 0.45, size: r * 6 + 60, color: col, w: 3 });
+      add({ k: 'flash', x: u.x, y: u.y, vx: 0, vy: 0, t, life: 0.4, size: r * 2.5 + 18, color: col });
+      for (let i = 0; i < 3; i++) {
+        const a = R() * 6.283, l = r * 2 + 30 + R() * 40;
+        add({ k: 'zap', x: u.x, y: u.y, x2: u.x + Math.cos(a) * l, y2: u.y + Math.sin(a) * l, vx: 0, vy: 0, t: t - R() * 0.15, life: 0.22, size: 1, color: i ? col : '#eaffd8', seed: R() * 100 });
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = R() * 6.283, sp = 25 + R() * 60;
+        add({ k: 'spark', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, t, life: 0.9 + R() * 0.6, size: 2, color: i % 3 ? col : '#eaffd8' });
+      }
+    }
+    return 1.2;
+  }
+
   // 持续喷射：导弹每隔一小段距离留一缕烟；船体掉到六成以下的舰船按受损程度冒烟、迸火星
   const TRAIL = { gap: 0.045, life: 0.9, size: 2.8 };
   const DAMAGE = { below: 0.6, rate: 7, ember: 0.35 };
-  // 彗核沿途洒下冰尘与冰屑：粒子落在世界坐标里，彗核飞走后就在航迹上留下一道闪烁的尘带
-  const SHED = { dust: 110, shard: 9 };
+  // 彗核沿途洒下冰尘与冰屑：粒子落在世界坐标里，彗核飞走后就在航迹上留下一道闪烁的尘带。
+  // 3D 画风另有：升华喷流的冰汽团（mote，从迎面那半边喷出、被甩在身后）和航迹里一闪一闪的冰晶（glint）
+  const SHED = { dust: 110, shard: 9, mote: 40, glint: 26 };
   function shed(c, dt) {
     if (c.phase !== 'pass') return;
     const back = Math.atan2(-c.dy, -c.dx);
+    if (fancy()) {
+      const head = back + Math.PI;
+      for (let n = SHED.mote * dt; n > 0; n--) {
+        if (n < 1 && R() > n) break;
+        const a = head + (R() - 0.5) * 2.4, sp = 140 + R() * 260, d = c.radius * 0.45;
+        add({ k: 'mote', x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.9 + R() * 1.1, size: c.radius * (0.1 + R() * 0.14), color: R() < 0.4 ? COMET.coma : COMET.halo });
+      }
+      for (let n = SHED.glint * dt; n > 0; n--) {
+        if (n < 1 && R() > n) break;
+        const a = R() * 6.283, d = c.radius * (0.6 + R() * 1.6);
+        add({ k: 'glint', x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, vx: (R() - 0.5) * 40, vy: (R() - 0.5) * 40, t: 0, life: 1.6 + R() * 2.4, size: 5 + R() * 9, rot: R() * 6.283, color: R() < 0.5 ? COMET.ion : COMET.coma });
+      }
+    }
     for (let n = SHED.dust * dt; n > 0; n--) {
       if (n < 1 && R() > n) break;
       const a = R() * 6.283, d = c.radius * Math.sqrt(R()) * 0.9, sp = 60 + R() * 220, side = (R() - 0.5) * 140;
@@ -209,6 +273,12 @@ export function createEffects() {
   function emit(world, dt) {
     swfx.emit(world, dt, api.mesh);
     if (world.comet) shed(world.comet, dt);
+    if (!fancy()) return;
+    // 陨石一路掉火星
+    for (const m of world.meteors) {
+      if (R() > 14 * dt) continue;
+      add({ k: 'spark', x: m.x, y: m.y, vx: -m.vx * 0.08 + (R() - 0.5) * 60, vy: -m.vy * 0.08 + (R() - 0.5) * 60, t: 0, life: 0.3 + R() * 0.4, size: 1.4 + R() * 1.4, color: METEOR.ember[Math.floor(R() * 3)] });
+    }
     for (const p of world.projectiles) {
       if (!p.alive || !p.missile) continue;
       p.puffT = (p.puffT || 0) + dt;
@@ -239,12 +309,14 @@ export function createEffects() {
     // near(x, y)：这个位置是否在镜头附近，远处的事件不晃镜头
     onEvents(events, world, near = () => true) {
       let shake = 0;
+      nearNow = near;
       const jolt = (x, y, s) => { if (s > shake && near(x, y)) shake = s; };
       for (const e of events) {
         const col = e.f !== undefined && e.f >= 0 ? world.factions[e.f].color : '#ffffff';
         switch (e.t) {
           case 'pd': {
             const j = e.hit ? 0 : 14;
+            if (e.arc) { add({ k: 'zap', x: e.x1, y: e.y1, x2: e.x2 + (R() - 0.5) * j, y2: e.y2 + (R() - 0.5) * j, vx: 0, vy: 0, t: 0, life: 0.12, size: 1, color: col, seed: R() * 100 }); break; }
             add({ k: e.laser ? 'laser' : 'tracer', x: e.x1, y: e.y1, x2: e.x2 + (R() - 0.5) * j, y2: e.y2 + (R() - 0.5) * j, vx: 0, vy: 0, t: 0, life: e.laser ? 0.1 : 0.07, size: 1, color: e.laser ? col : '#ffe9b0' });
             break;
           }
@@ -266,14 +338,24 @@ export function createEffects() {
             // 护盾受击：朝攻击方的那一侧泛起一道涟漪；被打穿时整个护盾碎裂
             const u = e.u, R0 = u.radius * (u.isStructure ? 1.18 : VIS * 1.22);
             const ang = Math.atan2(e.ay - u.y, e.ax - u.x);
-            if (!(clock - (u.shAt ?? -9) < 0.07)) { add({ k: 'shieldhit', u, x: u.x, y: u.y, vx: 0, vy: 0, t: 0, life: 0.5, size: R0, ang }); u.shAt = clock; }   // 同一单位连挨几下时限一下频率
+            if (!(clock - (u.shAt ?? -9) < 0.09)) { add({ k: 'shieldhit', u, x: u.x, y: u.y, vx: 0, vy: 0, t: 0, life: 0.64, size: R0, ang }); u.shAt = clock; }   // 同一单位连挨几下时限一下频率
             if (e.broke) {
+              add({k:'crystalBreak',x:u.x,y:u.y,t:0,life:1,size:R0,angle:ang});
               ring(u.x, u.y, R0 * 1.5, 0.6, '#bff2ff', 3); flash(u.x, u.y, R0 * 2.2, 0.35, '#9fe8ff');
-              for (let i = 0; i < 28; i++) { const a = R() * 6.283, sp = 60 + R() * 160; add({ k: 'spark', x: u.x + Math.cos(a) * R0, y: u.y + Math.sin(a) * R0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.5 + R() * 0.5, size: 1.8, color: '#bff2ff' }); }
+              for (let i = 0; i < 13; i++) { const a = R() * 6.283, sp = 60 + R() * 160; add({ k: 'spark', x: u.x + Math.cos(a) * R0, y: u.y + Math.sin(a) * R0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.5 + R() * 0.5, size: 1.8, color: '#bff2ff' }); }
             }
             break;
           }
-          case 'intercept': flash(e.x, e.y, 16, 0.18, '#ffffff'); sparks(e.x, e.y, 4, 90, 0.3, '#ffd090', 1.2); break;
+          case 'intercept': flash(e.x, e.y, 16, 0.18, '#ffffff'); sparks(e.x, e.y, 4, 90, 0.3, '#ffd090', 1.2); if (e.f < 0) shards(e.x, e.y, 3, 0, 6.283, 120, 3, 0.8, ['#8a7464', '#5e4c40']); break;
+          // 陨石砸中：一团橙白的闪光、迸开的火星和碎石，顺着陨石的来向喷出去
+          case 'meteorHit': {
+            const r = e.r;
+            flash(e.x, e.y, r * 5 + 20, 0.22, METEOR.head); flash(e.x, e.y, r * 3.5 + 14, 0.4, METEOR.tail);
+            sparks(e.x, e.y, 6 + Math.round(r / 2), 220, 0.5, METEOR.ember[0], 1.8);
+            shards(e.x, e.y, 3 + Math.round(r / 4), e.ang, 2.4, 200, r * 0.35, 1.2, ['#8a7464', '#5e4c40', METEOR.ember[1]]);
+            if (r > 11) ring(e.x, e.y, r * 4, 0.35, METEOR.tail, 2);
+            break;
+          }
           case 'fizzle': flash(e.x, e.y, 7, 0.15, '#8892a6'); break;
           case 'fire':
             if (e.sup) jolt(e.k === 'beam' ? e.tx : e.x, e.k === 'beam' ? e.ty : e.y, SUPER_FIRE[e.k](e, col));
@@ -284,6 +366,10 @@ export function createEffects() {
             }
             break;
           case 'death': {
+            if(e.u.isHome){
+              const u=e.u,F=world.factions[u.f];
+              add({k:'ruin',x:u.x,y:u.y,t:0,life:4.05,size:u.radius,angle:u.rot,level:F.tech.level,f:u.f,color:F.color,reach:u.radius*5});
+            }
             jolt(e.u.x, e.u.y, explode(e.u, world.factions[e.u.f].color));
             if (e.u.isHome && !near(e.u.x, e.u.y)) screen.pending = 0;   // 镜头不在那边就不闪屏
             break;
@@ -294,12 +380,61 @@ export function createEffects() {
           case 'restored': ring(e.x, e.y, 420, 1.6, col, 5); flash(e.x, e.y, 300, 0.6, col); break;
           case 'reinforce': jolt(e.x, e.y, warpIn(e, col)); break;
           // 终局机制：入侵部队跃迁登场；星核升起与被夺取；歼星炮立项与开火
-          case 'invWave': jolt(e.x, e.y, warpIn(e, col)); break;
+          case 'invWave': jolt(e.x, e.y, abyssIn(e, col)); break;
+          // 外敌入侵（sim/systems/invasion.js、gravity.js、fields.js）
+          case 'invRift': {
+            // 裂隙撕开：先往里收、再炸开一圈
+            const r = e.r, big = e.main ? 1 : 0.55;
+            add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.9, size: r * 0.7, color: col, w: 10 * big });
+            flash(e.x, e.y, r * 0.35 * big + 200, 1.2, col); flash(e.x, e.y, 260 * big, 0.6, '#ffffff'); flare(e.x, e.y, 2400 * big, 1.1, col);
+            ring(e.x, e.y, r, 2.2, col, 8 * big, 0.6); ring(e.x, e.y, r * 0.6, 1.4, '#eaffd8', 3, 0.7);
+            sparks(e.x, e.y, Math.round(80 * big), 800 * big, 1.8, col, 3);
+            jolt(e.x, e.y, e.main ? 7 : 3);
+            break;
+          }
+          case 'invReveal': {
+            const big = e.main ? 1 : 0.6;
+            flash(e.x, e.y, 900 * big, 1.4, col); flash(e.x, e.y, 320 * big, 0.7, '#ffffff');
+            ring(e.x, e.y, 1400 * big, 2, col, 6); ring(e.x, e.y, 700 * big, 1.2, '#eaffd8', 3, 0.2);
+            jolt(e.x, e.y, e.main ? 4 : 2);
+            break;
+          }
+          case 'invStructure': ring(e.u.x, e.u.y, e.u.radius * 3, 1.4, col, 4); flash(e.u.x, e.u.y, e.u.radius * 2.4, 0.8, col); break;
+          case 'wellEnd':
+            if (e.well.kind === 'hole') { const g = e.well; ring(g.x, g.y, g.horizon * 5, 1.6, '#eaffd8', 5); flash(g.x, g.y, g.horizon * 3, 0.9, world.factions[g.f].color); }
+            break;
+          case 'swallow': flash(e.x, e.y, e.u.radius * 4, 0.4, world.factions[e.well.f].color); add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.5, size: e.u.radius * 6, color: '#eaffd8', w: 2 }); break;
+          case 'collapse':
+            add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.35, size: e.r * 1.4, color: col, w: 6 });
+            flash(e.x, e.y, e.r * 1.6, 0.7, col); flash(e.x, e.y, e.r * 0.7, 0.4, '#ffffff');
+            ring(e.x, e.y, e.r * 1.3, 0.8, col, 5, 0.3); sparks(e.x, e.y, 30, 420, 0.9, col, 2.4);
+            jolt(e.x, e.y, 2.5);
+            break;
+          case 'field': {
+            const u = e.u, r = u.def.field.radius, ucol = world.factions[u.f].color;
+            if (!(clock - (u.fhAt ?? -9) < 0.08)) { add({ k: 'fieldhit', u, x: u.x, y: u.y, vx: 0, vy: 0, t: 0, life: 0.45, size: r, ang: Math.atan2(e.ay - u.y, e.ax - u.x), color: ucol }); u.fhAt = clock; }
+            if (e.edge) { flash(e.x, e.y, 46, 0.25, ucol); sparks(e.x, e.y, 5, 160, 0.3, ucol, 1.6); }   // 弹药在圈边被拦下的那一点
+            if (e.broke) {
+              ring(u.x, u.y, r * 1.1, 0.7, ucol, 5); flash(u.x, u.y, r * 0.8, 0.4, ucol);
+              for (let i = 0; i < 40; i++) { const a = R() * 6.283, sp = 40 + R() * 140; add({ k: 'spark', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.5 + R() * 0.6, size: 2, color: ucol }); }
+            }
+            break;
+          }
+          case 'fieldUp': ring(e.u.x, e.u.y, e.u.def.field.radius, 0.8, world.factions[e.u.f].color, 3); break;
+          case 'nodeDevoured':
+            add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 1.2, size: 420, color: col, w: 8 });
+            flash(e.x, e.y, 360, 1.2, col); flash(e.x, e.y, 120, 0.6, '#ffffff'); ring(e.x, e.y, 520, 1.4, col, 4, 1.0);
+            jolt(e.x, e.y, 2);
+            break;
+          case 'nodeDrained':
+            if (e.to) add({ k: 'stream', x: e.x, y: e.y, x2: e.to.x, y2: e.to.y, vx: 0, vy: 0, t: 0, life: 2.2, size: 26, color: col });
+            ring(e.x, e.y, 300, 1, col, 3); flash(e.x, e.y, 180, 0.6, col);
+            break;
           case 'coreRise': ring(e.x, e.y, 900, 1.8, world.endgame.def.color, 6); ring(e.x, e.y, 520, 1.1, '#ffffff', 3); flash(e.x, e.y, 520, 1, world.endgame.def.color); jolt(e.x, e.y, 2); break;
           case 'coreSeized': ring(e.x, e.y, 1200, 2.2, col, 7); flash(e.x, e.y, 700, 1.2, col); flash(e.x, e.y, 300, 0.6, '#ffffff'); flare(e.x, e.y, 1600, 1, col); jolt(e.x, e.y, 4); break;
           // Lv6 终极武器：建造、充能、开火、孢云逐跳、弹幕逐发、打基地命中（render/swfx.js）
           case 'swBuild': case 'swCharge': case 'swReady': case 'swFire': case 'swPulse': case 'swShell': case 'swBase': case 'swLost':
-            jolt(e.t === 'swFire' && e.mode === 'base' ? e.tx : e.x, e.t === 'swFire' && e.mode === 'base' ? e.ty : e.y, swfx.onEvent(e, col, world, api.mesh));
+            jolt(e.x, e.y, swfx.onEvent(e, col, world, api.mesh));   // 命中时的震动由 swfx 到点再放
             break;
           // 彗星闯进战场：边界上炸开一圈
           case 'cometEnter': {
@@ -354,7 +489,7 @@ export function createEffects() {
       const at = warps.get(u.id);
       if (at === undefined) return 0;
       if (clock < at) return -1;
-      return Math.max(0, 1 - (clock - at) / WARP.settle);
+      return abyssUnits.has(u.id) ? 0 : Math.max(0, 1 - (clock - at) / WARP.settle);
     },
     // world 可省：给了就按世界状态持续喷出导弹烟迹与受损舰船的烟、火星
     update(dt, world) {
@@ -367,15 +502,22 @@ export function createEffects() {
         const p = parts[i];
         p.t += dt;
         if (p.t >= p.life) continue;
-        if (p.t > 0 && p.vx) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.97; p.vy *= 0.97; }
-        if (p.spin) p.rot += p.spin * dt;
+        if (p.t > 0 && (p.vx || p.vy)) {
+          const drag = p.k==='chunk' || p.k==='shard' ? .74 : 1.82;
+          const keep = Math.exp(-drag*Math.min(p.t,dt)), distance=(1-keep)/drag;
+          p.x += p.vx*distance; p.y += p.vy*distance; p.vx *= keep; p.vy *= keep;
+        }
+        if (p.spin) p.rot += p.spin * Math.max(0, Math.min(dt,p.t));
         parts[k++] = p;
       }
       parts.length = k;
-      for (const [id, at] of warps) if (clock > at + WARP.settle) warps.delete(id);
+      for (const [id, at] of warps) if (clock > at + WARP.settle) { warps.delete(id); abyssUnits.delete(id); }
     },
-    clear() { parts.length = 0; warps.clear(); screen.a = 0; screen.pending = 0; },
+    clear() { parts.length = 0; swfx.clear(); warps.clear(); abyssUnits.clear(); screen.a = 0; screen.pending = 0; screen.kick = 0; clock = 0; },
   };
-  swfx = createSuperweaponFx({ add, ring, flash, sparks, fireball, flare, chunks, smoke, cone, R });
+  // 延时的镜头震动（终极武器命中那一刻）：只晃镜头附近的
+  let nearNow = () => true;
+  const quake = (x, y, s) => { if (s > screen.kick && nearNow(x, y)) screen.kick = s; };
+  swfx = createSuperweaponFx({ add, ring, flash, sparks, fireball, flare, chunks, smoke, cone, quake, R });
   return api;
 }

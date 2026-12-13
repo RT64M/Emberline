@@ -1,6 +1,6 @@
 :root {
-  --bg: #04060c; --panel: rgba(9, 13, 23, 0.78); --line: rgba(150, 175, 230, 0.16);
-  --text: #dfe6f5; --dim: #8390ab; --faint: #55607a;
+  --bg: #04060c; --panel: rgba(7, 15, 29, 0.855); --line: rgba(150, 175, 230, 0.16);
+  --text: #dfe6f5; --dim: #a4b5cd; --faint: #8293ac;
   --font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 * { box-sizing: border-box; }
@@ -68,11 +68,13 @@ b { font-weight: 600; }
 .balance i { flex: 1 1 0; transition: flex-grow 0.6s; opacity: 0.9; }
 
 /* 播报 */
-.feed { position: absolute; right: 14px; top: 156px; width: 250px; display: flex; flex-direction: column; gap: 4px; pointer-events: none !important; }
+.feed { position: absolute; left: 14px; top: 156px; width: 250px; display: flex; flex-direction: column; gap: 4px; pointer-events: none !important; }
 .feed .item { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font-size: 11.5px; color: #b9c3d8; backdrop-filter: blur(6px); animation: in 0.25s ease-out; transition: opacity 1.2s; }
 .feed .item.old { opacity: 0.32; }
+.feed .item.go { pointer-events: auto !important; cursor: pointer; }
+.feed .item.go:hover { border-color: var(--dim); color: #e6ecf8; opacity: 1; }
 .feed time { color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 7px; font-size: 10.5px; }
-@keyframes in { from { opacity: 0; transform: translateX(12px); } }
+@keyframes in { from { opacity: 0; transform: translateX(-12px); } }
 
 /* 横幅 */
 .banner { position: absolute; top: 164px; left: 50%; transform: translate(-50%, -8px); font-size: 20px; font-weight: 700; letter-spacing: 0.28em; text-shadow: 0 0 22px currentColor, 0 2px 10px #000; opacity: 0; transition: opacity 0.6s, transform 0.6s; pointer-events: none !important; white-space: nowrap; }
@@ -88,6 +90,9 @@ b { font-weight: 600; }
 .btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
 .btn.on { color: #0a0d16; background: #dfe6f5; }
 .btn.icon { width: 34px; font-size: 11px; color: var(--text); }
+.btn.music { display: inline-flex; align-items: center; justify-content: center; }
+.btn.music[data-music="false"] { color: var(--dim); }
+.btn.music .music-ico { display: block; }
 .btn.sp { min-width: 36px; font-variant-numeric: tabular-nums; }
 .btn.cam.on { background: rgba(255, 255, 255, 0.1); color: var(--text); }
 .btn.cam:not(.on) { color: #ffd27a; border-color: rgba(255, 210, 122, 0.4); }
@@ -257,4 +262,94 @@ html[lang="en"] .card .row b small { font-size: 9.5px; font-weight: 500; color: 
   }
   .balance { height: 2px; }
   .mid { gap: 4px; }
+}
+
+/* 观战净屏，保留原界面的布局尺寸，返回时无需重新定位。 */
+#hud.commanding .cinema, .cinema-dock { display: none; }
+.btn.cinema { display: inline-flex; gap: 5px; align-items: center; justify-content: center; color: var(--text); }
+.btn.cinema svg { flex: none; }
+#hud.clean > :not(.cinema-dock):not(.end) { visibility: hidden; }
+#hud.clean::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 47%, rgba(1,3,12,.14) 78%, rgba(0,2,9,.48) 110%);
+}
+.clean .cinema-dock {
+  display: flex; position: absolute; align-items: center; gap: 3px;
+  right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  border: 1px solid var(--line); background: var(--panel); border-radius: 9px;
+  padding: 4px; backdrop-filter: blur(8px); transition: opacity .32s;
+}
+.cinema-dock .btn { color: var(--text); min-height: 34px; }
+.cinema-dock kbd { color: var(--dim); margin-left: 6px; font: inherit; font-size: 10px; }
+#hud.clean .cinema-dock.idle:not(:focus-within):not(:hover) { opacity: 0; pointer-events: none; }
+body:has(#hud.clean .cinema-dock.idle) #stage:not(:active) { cursor: none; }
+@media (max-width: 1279px), (pointer: coarse) {
+  .btn.cinema span, .cinema-dock kbd { display: none; }
+  .btn.cinema { padding: 5px 6px; }
+}
+@media (pointer: coarse) {
+  .cinema-dock .btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .clean .cinema-dock { transition: none; } }
+
+/* 观战控制条为中英文长镜头名预留固定位置。 */
+#hud:not(.commanding) .btn.cam {
+  width: 152px; min-width: 72px; overflow: hidden; text-overflow: ellipsis;
+}
+@media (min-width: 901px) and (max-width: 1599px) and (min-height: 561px) {
+  #hud:not(.commanding) .follow, #hud:not(.commanding) .mapwrap { bottom: calc(var(--ctl-h, 42px) + 24px); }
+  #hud:not(.commanding) .follow { max-height: calc(100vh - var(--top-h, 165px) - var(--ctl-h, 42px) - 36px); overflow-y: auto; }
+}
+@media (max-width: 1199px), (max-height: 560px) {
+  #hud:not(.commanding) .controls { gap: 2px; max-width: calc(100vw - 12px); }
+  #hud:not(.commanding) .controls .btn { padding: 5px 5px; font-size: 11px; }
+  #hud:not(.commanding) .controls .btn.sp { min-width: 30px; }
+  #hud:not(.commanding) .controls .seg-opt { padding: 3px 5px; }
+  #hud:not(.commanding) .controls .clock { min-width: 51px; padding: 0 6px; margin: 0 1px; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  #hud:not(.commanding) .controls { width: max-content; flex-wrap: wrap; justify-content: center; }
+  #hud:not(.commanding) .controls .btn.cam { width: 100px; }
+  #hud:not(.commanding) .seg-ico { display: none; }
+}
+@media (max-width: 600px) {
+  #hud:not(.commanding) .controls { padding: 4px 2px; }
+  #hud:not(.commanding) .controls .btn.cam { width: min(112px, 30vw); }
+  #hud:not(.commanding) .controls .btn { min-height: 30px; }
+  #hud:not(.commanding) .controls .btn.icon { width: 29px; }
+  #hud:not(.commanding) .controls .btn.sp { min-width: 36px; }
+  #hud:not(.commanding) .controls .seg-opt { font-size: 11px; }
+  #hud:not(.commanding) .seg-ico { display: none; }
+}
+@media (max-width: 540px) and (pointer: coarse), (max-width: 360px) {
+  #hud:not(.commanding) .controls .btn.cam { width: min(40vw, 150px); }
+  #hud:not(.commanding) .controls .btn { padding: 5px 5px; }
+  #hud:not(.commanding) .controls .btn.cinema { min-width: 36px; }
+  #hud:not(.commanding) .controls::after { content: ""; flex-basis: 100%; height: 0; order: 1; }
+  #hud:not(.commanding) .controls :is(.seg,.touch,.sh-menu) { order: 2; }
+}
+@media (min-width: 601px) and (max-width: 800px) and (pointer: coarse) {
+  #hud:not(.commanding) .controls .brk { display: block; flex-basis: 100%; height: 0; }
+}
+@media (min-width: 901px) and (min-height: 561px) {
+  #hud:not(.commanding) .banner {
+    top: calc(var(--mid-h, 170px) + 10px);
+    max-width: calc(100vw - 460px); width: max-content;
+    text-align: center; white-space: normal; font-size: clamp(14px, 1.25vw, 20px);
+  }
+  #hud:not(.commanding) .feed { top: calc(var(--mid-h, 170px) + 10px); }
+}
+
+/* 强调所属势力，保持原有布局、热区和响应式断点。 */
+#hud .card { background:linear-gradient(116deg,color-mix(in srgb,var(--c) 11%,transparent),transparent 70%),var(--panel);box-shadow:0 4px 16px #0206174d }
+#hud .card.owned { box-shadow:inset 0 0 18px color-mix(in srgb,var(--c) 15%,transparent),0 0 8px #0005 }
+#hud .controls,#hud .follow,#hud .cmd .glass { box-shadow:0 12px 30px #01061366,inset 0 1px #e6f4ff0d; background:linear-gradient(150deg,#152238ef,#070f1ef0 76%);border-color:#9bbdec3d }
+#hud .feed .item { background:linear-gradient(100deg,#101d32ea,#071120bd);border-left:2px solid #7493bd }
+#hud .feed .item.go { border-left-color:#f6b478 }
+#hud .brand .t { font-weight:500; color:#ffeddc;text-shadow:0 0 14px #fcb88040 }
+#hud .mapwrap { filter:drop-shadow(0 5px 16px #020716a3) }
+#hud .btn:focus-visible { outline:1px solid #98dbff; outline-offset:1px }
+#hud .end { background:radial-gradient(ellipse at 50% 20%,#19365975,transparent 70%),#040915cc }
+@media (prefers-reduced-motion: reduce){
+  #shell *,#hud * { animation-duration:.01ms!important;transition-duration:.01ms!important }
 }

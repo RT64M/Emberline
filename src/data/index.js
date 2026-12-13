@@ -11,6 +11,11 @@ import { ENDGAMES } from './endgames.js';
 import { SUPERWEAPONS } from './superweapons.js';
 import { TIERS, TIER_INDEX } from './tiers.js';
 
+// 菜单存档和对局链接共用相同的选项。
+export const SIDES = { min: 2, max: 6 };          // 一局的势力数量
+export const SPEEDS = [0.5, 1, 2, 4, 8];
+export const validSpeed = value => SPEEDS.includes(Number(value)) ? Number(value) : 1;
+
 // 舰体的战斗体型 cls 与旗舰标记都由档位推出，只在 tiers.js 定义一处。
 function deriveHulls() {
   for (const h of Object.values(HULLS)) {

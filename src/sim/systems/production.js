@@ -4,6 +4,26 @@ import { createUnit, joinSquad, localToWorld } from '../entities.js';
 
 const P = { x: 0, y: 0 };
 
+// 真实在场和排队数量。AI 尚未支付的意向只在挑选舰种时计入。
+export function hullCount(world, F, id, facilities = F.facs) {
+  let n = 0;
+  for (const u of world.units) if (u.alive && u.f === F.idx && u.defId === id) n++;
+  for (const f of facilities) for (const s of f.prod.slots) if (s.hull === id) n++;
+  return n;
+}
+
+// 调用方先完成席位、余额和订单校验。只在主机上结算一次。
+export function payForUnit(world, F, def) {
+  F.credits -= def.cost;
+  world.events.push({ t: 'spend', f: F.idx, amount: def.cost, what: def.name });
+}
+
+export function startHull(world, F, slot, id) {
+  payForUnit(world, F, UNIT_DEFS[id]);
+  slot.hull = id;
+  slot.progress = 0;
+}
+
 // 前沿船台的意义在于就近补员：下线的舰并入附近最近的打击编队，而不是飞回母星后院的预备队。
 function frontSquad(world, F, x, y) {
   const r = world.cfg.production.frontJoinRadius;
@@ -26,12 +46,13 @@ export function production(world) {
     if (u.prod && !world.finale) {   // 终局决战：生产线停摆，船台上的半成品就停在那里；机库是母舰的武器，照常放飞
       for (const s of u.prod.slots) {
         if (!s.hull) continue;
-        s.progress += (dt * u.prod.rate * F.buildMul * (F.ai.threat > 0 ? world.cfg.production.emergencyMul : 1)) / (UNIT_DEFS[s.hull].build * mul);
+        s.progress += (dt * u.prod.rate * F.buildMul * (F.siege.active ? world.cfg.production.emergencyMul : 1)) / (UNIT_DEFS[s.hull].build * mul);
         if (s.progress < 1) continue;
         localToWorld(u, s.ox, s.oy, P);
         const ship = createUnit(world, s.hull, u.f, P.x, P.y, u.rot);
-        const front = u.def.nodeStructure ? frontSquad(world, F, P.x, P.y) : null;
-        joinSquad(ship, front || F.reserve);        F.stats.built++;
+        const front = u.def.nodeStructure && world.player !== F ? frontSquad(world, F, P.x, P.y) : null;
+        joinSquad(ship, front || F.reserve);
+        F.stats.built++;
         F.stats.valueBuilt += ship.value;
         s.hull = null;
         s.progress = 0;
@@ -49,8 +70,8 @@ export function production(world) {
           const hull = h.alt && world.rng.next() < h.alt.chance ? h.alt.hull : h.hull;
           const kid = createUnit(world, hull, u.f, u.x, u.y, u.rot + Math.PI);
           kid.value = 0;   // 舰载机算作母舰的弹药，不计入战力与战损
-          if (F.def.doctrine.hangarEscort) kid.ai.hangarParent = u;
-          joinSquad(kid, u.squad);
+          if (F.def.doctrine.hangarEscort) kid.hangarParent = u;
+          joinSquad(kid, u.squad || u.kidSquad || null);   // 不动的建筑没有编队：舰载机编进它指定的编队（入侵建筑，见 systems/invasion.js）
           st.kids.push(kid);
         }
       }

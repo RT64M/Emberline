@@ -16,7 +16,9 @@ export function economy(world) {
     F.nodes = held;
     F.buildMul = mul;
     // 终局决战：全场断供，手里剩多少钱也造不出东西了
-    F.income = world.finale ? 0 : (e.homeIncome + n * e.nodeIncome) * growth * (F.def.incomeMul || 1);
+    const duel = F.def.incomeMul ?? 1, multi = F.def.multiIncome ?? duel;
+    const rate = world.sides === 2 ? duel : world.sides === 3 ? (duel + multi) / 2 : multi;
+    F.income = world.finale ? 0 : (e.homeIncome + n * e.nodeIncome) * growth * rate;
     F.credits += F.income * world.dt;
   }
 }

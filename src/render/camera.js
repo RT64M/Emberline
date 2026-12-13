@@ -1,51 +1,22 @@
-// 相机：世界坐标 ↔ 屏幕坐标，以及面向导演镜头的电影级运镜（弧线转场 + 速度前馈临界阻尼跟踪）。
-// zoom 的单位是「每个世界单位多少 CSS 像素」。
-
-// 运镜运动学参数表（集中可调）
+// 用真实秒和屏幕上的位移来规划运镜。模拟加速只改变被摄物的速度。
 export const CAM_MOTION = {
-  minDur: 0.72,        // 最短转场时长（秒，近中距换景）
-  maxDur: 1.65,        // 最长转场时长（秒，跨星域大转场）
-  distRef: 3.0,        // 跨度达到几个视口长边时取满转场时长
-  zoomRef: 1.5,        // 对数缩放变化达到多少时取满转场时长
-  arcThreshold: 0.8,   // 跨度超过多少个视口长边才启用「先微拉再落」的抛物线变焦弧
-  arcMax: 0.36,        // 抛物线中段最大额外拉远幅度（对数空间，约缩到 0.70 倍）
-  arcSpan: 3.2,        // 跨度达到几个视口长边时取满弧高
-  posFreq: 4.5,        // 跟踪期位置临界阻尼角频率（配合速度前馈，无滞后无超调；偏低让镜头沉稳不跟着小抖）
-  zoomFreq: 3.4,       // 跟踪期缩放临界阻尼角频率（略柔于位置，推拉更具呼吸感）
-  followFreq: 8.8,     // 单舰跟随模式的位置阻尼角频率
-  followVelSmooth: 6,  // 单舰跟随时目标速度估计的低通平滑速率（滤掉模拟步与渲染帧不同步造成的逐帧速度跳变）
-  velSmooth: 2.5,      // 目标速度估计的低通平滑速率（够低才不会把目标微抖放大成来回摆）
-  speedBoostMax: 1.55, // 高流速（4×/8×）下转场速度的温和倍率上限，避免迟钝也不致眩晕
-  maxDt: 0.1,          // 单帧现实时间步长上限
-  maxTrackDt: 0.22,    // 高流速跟踪时的单帧等效步长上限
-  shakeDecay: 6,       // 镜头震动衰减速率
-  shakeStop: 0.2,      // 震动低于此像素值直接归零
+  minDur: 0.94, maxDur: 2.45,
+  cutSpan: 0.68,       // 相对较宽的那端，视野重叠太少就剪接
+  cutLogZoom: 1.33,    // 大于约 3.8 倍的景别跳跃，开场除外
+  posFreq: 7.0, zoomFreq: 5.2, followFreq: 8.8,
+  velSmooth: 4.5, followVelSmooth: 6,
+  maxDt: 0.1, shakeDecay: 6, shakeStop: 0.15,
 };
 
-// 电影级缓动曲线：起落速度与加速度均为零（五次 S 曲线），另提供更果断的抢拍曲线与柔和开场曲线。
-const CURVES = {
-  cinema: (u) => u * u * u * (u * (u * 6 - 15) + 10),
-  brisk: (u) => {
-    const s = u * u * u * (u * (u * 6 - 15) + 10);
-    const out = 1 - (1 - u) * (1 - u) * (1 - u);
-    return s * 0.55 + out * 0.45;
-  },
-  gentle: (u) => {
-    const s = u * u * (3 - 2 * u);
-    return s * s * (3 - 2 * s);
-  },
-};
+const ease = t => t * t * t * (10 + t * (6 * t - 15));
 
-// 带目标速度前馈的临界阻尼弹簧：无超调、大步长绝对稳定，追踪匀速移动编队时稳态滞后为零。
+// 临界阻尼的解析解。target 是本帧末位置，先反推帧首的相对位移。
+// 从而一个已经和主体同速的镜头，在任意帧率下都能保持相对静止。
 function dampTrack(cur, vel, target, tvel, freq, dt) {
-  const fdt = freq * dt;
-  if (fdt > 20) return [target, tvel];
-  const d = cur - target;
-  const rv = vel - tvel;
-  const e = Math.exp(-fdt);
-  const next = target + (d + (rv + freq * d) * dt) * e;
-  const nextVel = tvel + (rv - freq * (rv + freq * d) * dt) * e;
-  return [next, nextVel];
+  const d = cur - target + tvel * dt;
+  const rv = vel - tvel, a = rv + freq * d;
+  const e = Math.exp(-freq * dt);
+  return [target + (d + a * dt) * e, tvel + (rv - freq * a * dt) * e];
 }
 
 export function createCamera() {
@@ -57,7 +28,7 @@ export function createCamera() {
 
   const cam = {
     x: 0, y: 0, zoom: 0.2, vw: 1, vh: 1, shake: 0, sx: 0, sy: 0,
-    maxZoom: 3.2, fitSize: 0,
+    maxZoom: 3.2, fitSize: 0, lastEdit: null, reducedMotion: false,
     // 最小缩放 = 当前视口装下整张地图时的 0.8 倍，随窗口尺寸实时变化（只在 fit 时算一次的话，
     // 窗口变化后导演的全局镜头会算出低于旧下限的目标，镜头永远到不了位，导演就一直卡在全局）
     get minZoom() { return this.fitSize ? (Math.min(this.vw, this.vh) / (this.fitSize * 1.02)) * 0.8 : 0.04; },
@@ -91,105 +62,65 @@ export function createCamera() {
       this.stopMotion();
       this.x = size / 2; this.y = size / 2;
       this.fitSize = size;
+      this.shakeTime = this.shake = this.sx = this.sy = 0;
+      this.lastEdit = null;
       this.zoom = Math.min(this.vw, this.vh) / (size * 1.02);
     },
 
-    // 启动一段带 S 曲线缓动与抛物线微拉弧线的转场；终点在 stepMotion 中实时追踪移动目标。
+    // 远场直接剪接。近场将位移按视口宽、高分别归一化，竖屏横移与横屏纵移也受约束。
     startTransition(toX, toY, toZoom, opts = {}) {
-      const z0 = Math.max(1e-4, this.zoom);
-      const z1 = this.clampZoom(toZoom);
-      const viewMax = Math.max(1, Math.max(this.vw, this.vh));
-      const span = Math.hypot(toX - this.x, toY - this.y) * Math.min(z0, z1) / viewMax;
+      const z0 = this.clampZoom(this.zoom), z1 = this.clampZoom(toZoom);
+      const span = Math.hypot((toX - this.x) / this.vw, (toY - this.y) / this.vh) * Math.min(z0, z1);
       const dz = Math.abs(Math.log(z1 / z0));
-      const frac = Math.min(1, Math.max(span / CAM_MOTION.distRef, dz / CAM_MOTION.zoomRef));
-      const dur = opts.duration ?? (CAM_MOTION.minDur + (CAM_MOTION.maxDur - CAM_MOTION.minDur) * Math.sqrt(frac));
-
-      // 仅在横向跨度足够大时启用「先轻抬再落入」弧线，且绝不低于全局最小倍率
-      let arc = opts.arc;
-      if (arc === undefined) {
-        if (span > CAM_MOTION.arcThreshold) {
-          const k = Math.min(1, (span - CAM_MOTION.arcThreshold) / (CAM_MOTION.arcSpan - CAM_MOTION.arcThreshold));
-          arc = CAM_MOTION.arcMax * k;
-        } else {
-          arc = 0;
-        }
+      this.stopMotion();
+      if (opts.cut || (this.reducedMotion && (span > 0.18 || dz > 0.32)) ||
+          (!opts.establish && (span > CAM_MOTION.cutSpan || dz > CAM_MOTION.cutLogZoom))) {
+        this.lastEdit = 'cut';
+        this.x = toX; this.y = toY; this.zoom = z1;
+        this.shake = this.sx = this.sy = 0;
+        return;
       }
-      const slz = Math.log(z0), elz = Math.log(z1);
-      const midLz = (slz + elz) * 0.5;
-      const minLz = Math.log(this.minZoom * 1.12);
-      arc = Math.max(0, Math.min(arc, Math.max(0, midLz - minLz)));
-
-      tr = {
-        t: 0,
-        dur: Math.max(0.25, dur),
-        sx: this.x,
-        sy: this.y,
-        slz,
-        arc,
-        curve: CURVES[opts.curve] ? opts.curve : 'cinema',
-      };
-      vx = 0; vy = 0; vlz = 0;
+      this.lastEdit = 'move';
+      const duration = 0.78 + span * 1.32 + dz * 0.64;
+      const dur = opts.duration ?? Math.min(CAM_MOTION.maxDur, Math.max(CAM_MOTION.minDur,
+        opts.curve === 'brisk' ? duration * 0.84 : duration));
+      tr = { t: 0, dur: Math.max(0.25, dur), sx: this.x, sy: this.y, z0 };
       hasPrev = true; ptx = toX; pty = toY;
-      tvx = 0; tvy = 0;
     },
 
-    // 推进一帧自动运镜：转场中按弧线精准落向实时目标；到位后由速度前馈临界阻尼弹簧平滑跟踪。
     stepMotion(tx, ty, tz, realDt, simDt = 0, opts = {}) {
-      const rdt = Math.min(CAM_MOTION.maxDt, Math.max(0, realDt));
-      if (rdt <= 0) return;
+      const dt = Math.min(CAM_MOTION.maxDt, Math.max(0, realDt));
+      if (!dt) return;
       const targetZ = this.clampZoom(tz);
-      const targetLz = Math.log(targetZ);
-
-      const trackScale = opts.tracking ? 1 : 3;
-      const dt = Math.min(CAM_MOTION.maxTrackDt, Math.max(rdt, simDt / trackScale));
-
-      // 估计目标平滑速度（按现实时间 rdt 计算，避免 30Hz 模拟与 60Hz 渲染交替造成的估算抖动）
       if (hasPrev) {
-        const vk = 1 - Math.exp(-rdt * CAM_MOTION.velSmooth);
-        const rawVx = (tx - ptx) / rdt;
-        const rawVy = (ty - pty) / rdt;
-        // 仅在小步连续移动时采纳速度前馈，防止大跳变产生尖峰
-        const jumpPx = Math.hypot(tx - ptx, ty - pty) * Math.min(this.zoom, targetZ);
-        if (jumpPx < Math.max(this.vw, this.vh) * 0.25) {
-          tvx += (rawVx - tvx) * vk;
-          tvy += (rawVy - tvy) * vk;
-        } else {
-          tvx = 0; tvy = 0;
-        }
-      } else {
-        hasPrev = true;
+        const k = 1 - Math.exp(-dt * CAM_MOTION.velSmooth);
+        tvx += ((tx - ptx) / dt - tvx) * k;
+        tvy += ((ty - pty) / dt - tvy) * k;
       }
-      ptx = tx; pty = ty;
-
+      hasPrev = true; ptx = tx; pty = ty;
       if (tr) {
-        const rate = simDt > rdt * 1.5 ? Math.min(CAM_MOTION.speedBoostMax, 1 + (simDt / rdt - 1) * 0.1) : 1;
-        tr.t += rdt * rate;
-        const u = Math.min(1, tr.t / tr.dur);
-        const s = CURVES[tr.curve](u);
-        const sinU = Math.sin(Math.PI * u);
-        this.x = tr.sx + (tx - tr.sx) * s;
-        this.y = tr.sy + (ty - tr.sy) * s;
-        const nlz = Math.min(Math.log(this.maxZoom), Math.max(Math.log(this.minZoom),
-          tr.slz + (targetLz - tr.slz) * s - tr.arc * sinU * sinU));
-        this.zoom = this.clampZoom(Math.exp(nlz));
+        tr.t += dt;
+        const u = Math.min(1, tr.t / tr.dur), s = ease(u);
+        const z = this.clampZoom(tr.z0 * Math.pow(targetZ / tr.z0, s));
+        // 推近时让目标在屏幕上沿直线入画。拉远时让起点沿相反路径退出。
+        // 直接插值世界坐标会在放大时先把主体推到画外，再猛地追上。
+        const p = targetZ > tr.z0 ? 1 - (1 - s) * tr.z0 / z : s * targetZ / z;
+        this.x = tr.sx + (tx - tr.sx) * p;
+        this.y = tr.sy + (ty - tr.sy) * p;
+        this.zoom = z;
         if (u >= 1) {
-          // S 曲线终点相对目标的切线速度为零：直接继承目标速度交接，绝无缩放或位移超调
           tr = null;
-          vx = tvx;
-          vy = tvy;
-          vlz = 0;
+          vx = tvx * (opts.feed ?? 0); vy = tvy * (opts.feed ?? 0); vlz = 0;
         }
         return;
       }
-
-      const pFreq = opts.posFreq ?? CAM_MOTION.posFreq;
-      const zFreq = opts.zoomFreq ?? CAM_MOTION.zoomFreq;
-      [this.x, vx] = dampTrack(this.x, vx, tx, tvx, pFreq, dt);
-      [this.y, vy] = dampTrack(this.y, vy, ty, tvy, pFreq, dt);
-      const curLz = Math.log(Math.max(1e-4, this.zoom));
+      const freq = opts.posFreq ?? CAM_MOTION.posFreq;
+      const feed = opts.feed ?? 0;
+      [this.x, vx] = dampTrack(this.x, vx, tx, tvx * feed, freq, dt);
+      [this.y, vy] = dampTrack(this.y, vy, ty, tvy * feed, freq, dt);
       let nextLz;
-      // 缩放不加速度前馈：导演给的景别目标要么不动、要么整段平滑滑行，前馈只会在目标停下后多冲一截再弹回
-      [nextLz, vlz] = dampTrack(curLz, vlz, targetLz, 0, zFreq, dt);
+      [nextLz, vlz] = dampTrack(Math.log(this.zoom), vlz, Math.log(targetZ), 0,
+        opts.zoomFreq ?? CAM_MOTION.zoomFreq, dt);
       this.zoom = this.clampZoom(Math.exp(nextLz));
     },
 
@@ -212,11 +143,16 @@ export function createCamera() {
       [this.y, vy] = dampTrack(this.y, vy, ty, tvy, CAM_MOTION.followFreq, rdt);
     },
 
-    // 衰减镜头震动
+    // 有限幅度的衰减振动，按时间采样，暂停后不会随机抖动。
+    shakeTime: 0,
     decayShake(realDt) {
       const rdt = Math.min(CAM_MOTION.maxDt, Math.max(0, realDt));
+      this.shakeTime += rdt;
       this.shake *= Math.exp(-rdt * CAM_MOTION.shakeDecay);
-      if (this.shake < CAM_MOTION.shakeStop) this.shake = 0;
+      if (this.reducedMotion || this.shake < CAM_MOTION.shakeStop) this.shake = 0;
+      const a = Math.min(5, this.shake * 0.38), t = this.shakeTime;
+      this.sx = a * (0.7 * Math.sin(41 * t) + 0.3 * Math.sin(67 * t));
+      this.sy = a * (0.6 * Math.cos(53 * t) + 0.4 * Math.cos(31 * t));
     },
 
     get inTransition() { return tr !== null; },

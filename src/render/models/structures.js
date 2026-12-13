@@ -85,9 +85,12 @@ export function asteroidModel(seed) {
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU, r = 0.72 + rnd() * 0.3; poly.push([Math.cos(a) * r, Math.sin(a) * r]); }
   const m = createModel();
   m.shell(poly, { h: 0.45, round: 0.42, rings: 3, top: 'rock', side: 'rock' });
-  for (let k = 0; k < 3; k++) {
-    const a = rnd() * TAU, d = rnd() * 0.35, r = 0.08 + rnd() * 0.1;
-    m.decal(ngon(Math.cos(a) * d, Math.sin(a) * d, r, 7, rnd()), 0.46, 'rock2');
+  for (let k = 0; k < 5; k++) {
+    const a = rnd() * TAU, d = rnd() * 0.49, r = 0.08 + rnd() * 0.1;
+    const x=Math.cos(a)*d,y=Math.sin(a)*d;
+    m.layer(lumpy(x,y,7,r*.76,r*1.1,2.1,a),{z0:.44,z1:.38,bevel:r*.31,top:'basalt',side:'rock2'});
+    m.decal(band(x,y,r*.89,r,1.58,3.8,4),.46,k===1 && seed%3===0?'ore':'rock');
+    if(k<3)m.gem(ngon(x+r*.16,y,r*.38,5,a),[x+r*.08,y-.04,.47],{z0:.38,mat:'rock2'});
   }
   return m.finish();
 }

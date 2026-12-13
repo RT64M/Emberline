@@ -6,25 +6,28 @@
 // - STRUCTS.home(lvl)：母星基地随势力科技等级（1…TIERS.length）长出新的结构，每级各做一个模型
 // - FORTS.fort(pads, o)：本家的防御平台 / 哨戒炮台 / 星域要塞，按这座建筑的挂点现生成（pads 见 padsOf），o.kind 是 platform / battery / citadel
 // 新势力：写一个导出 SHIPS / TURRETS / STRUCTS / NODES / FORTS（/ FX / ENGINES）的文件，加进 SOURCES。
+import { refitHull, refitStation } from './refit.js';
 import * as helios from './helios.js';
 import * as veil from './veil.js';
 import * as lumen from './lumen.js';
 import * as ash from './ash.js';
+import * as abyss from './abyss.js';
 import { NEUTRAL_NODES } from './structures.js';
 import { SHIP_VIS } from '../shapes.js';
 import { TIERS } from '../../data/index.js';
 
 export { shadeModel } from './shade.js';
 export { asteroidModel } from './structures.js';
+export { cometModel } from './comet.js';
 
-const SOURCES = { helios, veil, lumen, ash };
+const SOURCES = { helios, veil, lumen, ash, abyss };   // abyss：外敌入侵的入侵者（data/endgames.js 的 invader.style）
 
 export const MODELS = {};
 export const FX = {};
 export const ENGINES = {};   // 外形名 → 引擎喷口（舰船与会动的工厂舰）
 const STRUCTS = {}, TURRETS = {}, ANY_TURRET = {}, NODES = {}, FORTS = {};
 Object.entries(SOURCES).forEach(([style, src]) => {
-  for (const [shape, build] of Object.entries(src.SHIPS)) MODELS[shape] = build();
+  for (const [shape, build] of Object.entries(src.SHIPS)) MODELS[shape] = refitHull(style,shape,build());
   Object.assign(FX, src.FX || {});
   Object.assign(ENGINES, src.ENGINES || {});
   TURRETS[style] = {};
@@ -34,17 +37,18 @@ Object.entries(SOURCES).forEach(([style, src]) => {
     if (!ANY_TURRET[w]) ANY_TURRET[w] = T;
   }
   NODES[style] = {};
-  for (const [type, build] of Object.entries(src.NODES || {})) NODES[style][type] = build();
+  for (const [type, build] of Object.entries(src.NODES || {})) NODES[style][type] = refitStation(style,type,build());
   FORTS[style] = src.FORTS;
   STRUCTS[style] = {};
-  for (const [shape, build] of Object.entries(src.STRUCTS || {})) STRUCTS[style][shape] = shape === 'home' ? TIERS.map((_, i) => build(i + 1)) : build();
+  for (const [shape, build] of Object.entries(src.STRUCTS || {})) STRUCTS[style][shape] = shape === 'home' ? TIERS.map((_, i) => refitStation(style,shape,build(i+1),i+1)) : refitStation(style,shape,build());
 });
 
+const neutral = Object.fromEntries(Object.entries(NEUTRAL_NODES).map(([id,m])=>[id,refitStation('neutral',id,m)]));
 // 这家风格下某种武器的炮塔；本家没做就借别家的
 export const turretOf = (style, wid) => (TURRETS[style] && TURRETS[style][wid]) || ANY_TURRET[wid] || null;
 
 // 节点上没有建筑时画的节点站：占领方的造型（各家 NODES），无主时用中立的废弃设施
-export const nodeModel = (style, type) => (style && NODES[style] && NODES[style][type]) || NEUTRAL_NODES[type] || null;
+export const nodeModel = (style, type) => (style && NODES[style] && NODES[style][type]) || neutral[type] || null;
 
 // 炮座：每个挂点一个，坐标以建筑半径为 1；r 是这门炮塔占地的半径（按炮塔实际画出来的大小折算），d / a 是到中心的距离与方位
 const TURRET_FOOT = 0.58;   // 炮塔模型的占地半径（模型单位）再放宽一点，炮座要比炮塔大一圈
@@ -57,7 +61,7 @@ function padsOf(style, def) {
 const fortCache = new Map();
 function fortOf(style, def, defId, kind) {
   const key = style + '|' + defId;
-  if (!fortCache.has(key)) fortCache.set(key, FORTS[style] ? FORTS[style].fort(padsOf(style, def), { kind, lvl: def.platform || 0 }) : null);
+  if (!fortCache.has(key)) fortCache.set(key, FORTS[style] ? refitStation(style,kind,FORTS[style].fort(padsOf(style, def), { kind, lvl: def.platform || 0 })) : null);
   return fortCache.get(key);
 }
 

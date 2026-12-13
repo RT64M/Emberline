@@ -4,6 +4,7 @@
 // reinforce 事件带上这批舰船（ships 是数量，units 是名单）、拨款（credits）与船坞（yard），画面据此放跃迁进场特效。
 import { UNIT_DEFS } from '../../data/index.js';
 import { createUnit, joinSquad, buildFacility } from '../entities.js';
+import { atan2, cos, hypot, pow, sin } from '../math.js';
 
 const others = (world, F, pick) => {
   let top = 0;
@@ -19,11 +20,12 @@ const TESTS = {
   nodes: (w, F, c) => F.nodes <= c.atMost,
   ships: (w, F, c) => F.ships <= c.atMost,
   stat: (w, F, c) => F.stats[c.stat] >= c.atLeast,
-  threat: (w, F) => F.ai.threat > 0,
+  threat: (w, F) => F.siege.active,
   incomeRatio: (w, F, c) => F.income < others(w, F, (E) => E.income) * c.below,
 };
 
-function arrive(world, F, c) {
+// mark 为假时不记到这家的增援状态上（入侵期间的额外增援，见 systems/invasion.js，不占用整局那一次）
+export function arrive(world, F, c, mark = true) {
   const rc = world.cfg.reinforce, rng = world.rng;
   // 规模跟着全局战力走：场上存活势力的平均战力越高，来的舰队越大。
   // 无间断模式改按最强对手算：被压在流亡里的一方要能真的打回遗址，而不是一波波送给守在那里的对手
@@ -34,13 +36,13 @@ function arrive(world, F, c) {
   let value = Math.max(rc.min, base) * c.power * rng.range(rc.jitter[0], rc.jitter[1]);
   const total = value;
   // 从母星背向战场中心的一侧跃迁进来
-  const dx = F.home.x - world.cx, dy = F.home.y - world.cy, d = Math.hypot(dx, dy) || 1;
+  const dx = F.home.x - world.cx, dy = F.home.y - world.cy, d = hypot(dx, dy) || 1;
   const x = F.home.x + (dx / d) * rc.spawnDist, y = F.home.y + (dy / d) * rc.spawnDist;
-  const face = Math.atan2(-dy, -dx);
+  const face = atan2(-dy, -dx);
   // 按排产权重随机编成；不含旗舰，也不让单艘舰吃掉一半以上的规模
   let pool = F.def.roster.filter(([id]) => !UNIT_DEFS[id].limit && UNIT_DEFS[id].cost <= total * 0.5);
   const bias = ec?.rescueCostBias?.[world.sides];
-  if (bias) pool = pool.map(([id, weight]) => [id, weight * UNIT_DEFS[id].cost ** bias]);
+  if (bias) pool = pool.map(([id, weight]) => [id, weight * pow(UNIT_DEFS[id].cost, bias)]);
   let cheapest = Infinity, sum = 0;
   for (const [id, wgt] of pool) { cheapest = Math.min(cheapest, UNIT_DEFS[id].cost); sum += wgt; }
   let n = 0;
@@ -53,66 +55,78 @@ function arrive(world, F, c) {
     if (cost > value) { id = pool.find(([pid]) => UNIT_DEFS[pid].cost <= value)[0]; }
     value -= UNIT_DEFS[id].cost;
     const a = rng.range(0, Math.PI * 2), r2 = Math.sqrt(rng.next()) * rc.scatter;
-    const u = createUnit(world, id, F.idx, x + Math.cos(a) * r2, y + Math.sin(a) * r2, face);
+    const u = createUnit(world, id, F.idx, x + cos(a) * r2, y + sin(a) * r2, face);
     joinSquad(u, F.reserve);
     F.stats.built++;
     units.push(u);
     n++;
   }
-  // 资金与船坞：按这支舰队的造价拨款；有空设施位就立刻建好一座本家生产设施，否则把设施造价折进拨款
+  // 资金与船坞：按这支舰队的造价拨款；有空设施位就立刻建好一座本家生产设施，否则把设施造价折进拨款。
+  // 入侵的额外增援（mark 为假）只给舰船，不拨款、不建船坞，也不占用常规那次增援
   const sent = total - value;
-  let credits = sent * rc.credits, yard = null;
-  if (rc.yard) {
-    const slots = world.mapDef.facilitySlots;
-    const own = F.facs.filter((f) => f.alive && !f.def.nodeStructure).length;
-    let k = -1;
-    if (F.home.alive && own < F.def.maxFacilities) {
-      for (let i = 0; i < slots && k < 0; i++) { const j = (i * 3) % slots; if (!F.facSlots[j]?.alive) k = j; }
+  let credits = 0, yard = null;
+  if (mark) {
+    credits = sent * rc.credits;
+    if (rc.yard) {
+      const slots = world.mapDef.facilitySlots;
+      const own = F.facs.filter((f) => f.alive && !f.def.nodeStructure).length;
+      let k = -1;
+      if (F.home.alive && own < F.def.maxFacilities) {
+        for (let i = 0; i < slots && k < 0; i++) { const j = (i * 3) % slots; if (!F.facSlots[j]?.alive) k = j; }
+      }
+      if (k >= 0) yard = buildFacility(world, F, k, true);
+      else credits += UNIT_DEFS[F.def.facility].cost;
     }
-    if (k >= 0) yard = buildFacility(world, F, k, true);
-    else credits += UNIT_DEFS[F.def.facility].cost;
+    F.credits += credits;
+    F.reinforce.done = true;
+    F.reinforce.at = world.time;
+    F.reinforce.count++;
+    F.reinforce.units = units;   // 给势力层 AI：把这批援军和预备队合成一支反击编队（ai/brains/default/command.js）
   }
-  F.credits += credits;
-  F.reinforce.done = true;
-  F.reinforce.at = world.time;
-  F.reinforce.count++;
-  F.reinforce.units = units;   // 给势力层 AI：把这批援军和预备队合成一支反击编队（ai/brains/default/command.js）
   world.events.push({ t: 'reinforce', f: F.idx, x, y, ang: face, value: sent, ships: n, units, cond: c, credits, yard });
 }
 
-// 条件 c 此刻是否算数：开局 after 秒后才判定，且要连续成立 hold 秒。since 由调用方按条件保存
-function holds(world, F, c, since) {
-  if (world.time < (c.after || 0) || !TESTS[c.kind](world, F, c)) return -1;
-  return since < 0 ? world.time : since;
-}
-
-// 无间断模式：几条条件各自计时，冷却一过，哪条先满足就按哪条来（同时满足时取规模倍率最大的那条）。
-// 和标准模式一样只帮弱者：场上最强的一方不触发，否则复国后一直残血的领先者每分钟都来一支，越滚越大
-function endless(world, F) {
-  const R = F.reinforce, conds = world.reinforce.conds;
-  const weak = F.strength <= others(world, F, (E) => E.strength);
-  let pick = null;
-  for (const id of Object.keys(conds)) {
-    const c = conds[id];
-    R.since[id] = holds(world, F, c, R.since[id] ?? -1);
-    if (R.since[id] >= 0 && world.time - R.since[id] >= (c.hold || 0) && (!pick || c.power > pick.power)) pick = c;
+// 结算和观测共用判定。只返回相对条件的布尔结果，不把比较用的账本带出世界。
+export function reinforcementStatus(world, F) {
+  const R = F.reinforce, rules = world.reinforce;
+  const weak = F.strength <= others(world, F, E => E.strength);
+  // 保持基线的浮点运算顺序：先求距上次到达的时间，再与冷却时长比较。
+  const sinceArrival = world.time - R.at, cooldown = world.cfg.endless.cooldown;
+  const cooldownLeft = world.endless ? Math.max(0, cooldown - sinceArrival) : undefined;
+  const eligible = F.alive && !world.over && weak && (world.endless ? sinceArrival >= cooldown : !R.done);
+  const conditions = {};
+  function check(id, c) {
+    const met = world.time >= (c.after ?? 0) && TESTS[c.kind](world, F, c);
+    // 标准局只有不领先时才累计；无间断模式各自计时，领先或冷却期间也不暂停。
+    const since = world.endless ? R.since[id] : R.since;
+    const counting = met && (world.endless || (weak && !R.done));
+    const elapsed = counting && since >= 0 ? world.time - since : 0;
+    conditions[id] = { met, counting, elapsed, ready: eligible && met && elapsed >= (c.hold ?? 0) };
   }
-  if (pick && weak && world.time - R.at >= world.cfg.endless.cooldown) arrive(world, F, pick);
+  if (world.endless) for (const [id, c] of Object.entries(rules.conds)) check(id, c);
+  else check(rules.id, rules.cond);
+  return { eligible, conditions, cooldownLeft };
 }
 
 export function reinforce(world) {
-  const rc = world.cfg.reinforce;
-  if (world.tick % rc.checkEvery !== 0 || world.over) return;
+  if (world.tick % world.cfg.reinforce.checkEvery !== 0 || world.over) return;
+  const rules = world.reinforce;
   for (const F of world.factions) {
     const R = F.reinforce;
-    if (!F.alive) continue;
-    if (world.endless) { endless(world, F); continue; }
-    if (R.done) continue;
-    const c = world.reinforce.cond;
-    // 只帮弱者：场上最强的一方不触发
-    const ok = world.time >= (c.after || 0) && F.strength <= others(world, F, (E) => E.strength) && TESTS[c.kind](world, F, c);
-    if (!ok) { R.since = -1; continue; }
-    if (R.since < 0) R.since = world.time;
-    if (world.time - R.since >= (c.hold || 0)) arrive(world, F, c);
+    if (!F.alive || (!world.endless && R.done)) continue;
+    const { conditions } = reinforcementStatus(world, F);
+    let pick = null;
+    for (const [id, state] of Object.entries(conditions)) {
+      const c = world.endless ? rules.conds[id] : rules.cond;
+      const since = world.endless ? R.since[id] : R.since;
+      const start = !state.counting ? -1 : since >= 0 ? since : world.time;
+      if (world.endless) R.since[id] = start;
+      else R.since = start;
+      if (state.ready && (!pick || c.power > pick.power)) pick = { id, power: c.power, cond: c };
+    }
+    if (pick) {
+      R.lastId = pick.id;
+      arrive(world, F, pick.cond);
+    }
   }
 }

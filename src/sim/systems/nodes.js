@@ -1,6 +1,7 @@
 // 节点：占领判定，以及各类型节点的效果（维修、节点建筑的生成 / 易手 / 重建）。
 // 收入与建造加成在 economy 里按归属汇总。
 import { createUnit } from '../entities.js';
+import { atan2 } from '../math.js';
 
 const EVERY = 10;   // 每多少步结算一次
 
@@ -23,7 +24,7 @@ function structure(world, nd) {
   if (nd.struct && !nd.struct.alive) { nd.struct = null; nd.structAt = world.time + T.rebuild; }
   if (nd.struct || nd.owner < 0 || world.time < nd.structAt) return;
   const F = world.factions[nd.owner];
-  const u = createUnit(world, F.def.nodeStructures?.[T.structure] ?? T.structure, nd.owner, nd.x, nd.y, Math.atan2(world.cy - nd.y, world.cx - nd.x));
+  const u = createUnit(world, F.def.nodeStructures?.[T.structure] ?? T.structure, nd.owner, nd.x, nd.y, atan2(world.cy - nd.y, world.cx - nd.x));
   u.building = { t: 0, total: u.def.build };
   u.hp = u.maxHp * 0.2;
   nd.struct = u;
@@ -67,12 +68,14 @@ export function nodes(world) {
       if (!u.alive || u.isStructure) continue;
       const dx = u.x - nd.x, dy = u.y - nd.y;
       if (dx * dx + dy * dy > cr * cr) continue;
+      // 入侵者不按常规占领（它侵蚀节点，见 systems/invasion.js），但它在场时谁也占不了
+      if (world.factions[u.f].invader) { contested = true; break; }
       if (who < 0) who = u.f;
       else if (who !== u.f) { contested = true; break; }
       count++;
     }
     nd.contested = contested;
-    if (world.nodesFrozen) continue;   // 入侵停火期间不再抢节点
+    if (world.nodesFrozen && nd.owner >= 0) continue;   // 入侵停火期间各家不再互抢节点；无主的（被入侵者抽干的）仍可占回
     if (contested || who < 0 || who === nd.owner) {
       if (!contested && nd.progress > 0) nd.progress = Math.max(0, nd.progress - step * 0.5);
       continue;

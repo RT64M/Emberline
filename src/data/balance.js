@@ -1,6 +1,11 @@
 // 全局数值。逻辑里不写死数字，统一从这里读；运行时可经 data/index.js 的 applyOverrides 覆盖。
 export const BALANCE = {
   tickRate: 30,
+  factionStagger: 7,        // 分势力错开的 tick 数；世界告警与 AI 思考各有独立周期
+  siege: {
+    checkEvery: 30, homeRadius: 1500, warningLead: 3, hitGrace: 6, criticalHp: 0.4,
+    shipWeight: 6,          // 每艘威胁舰在剩余战力之外的权重，含零造价舰载机
+  },
 
   economy: {
     startCredits: 110,
@@ -16,7 +21,7 @@ export const BALANCE = {
     flagshipPatience: 3.1,  // 旗舰愿意多等几倍的攒钱时间
     // 解锁的新档至少应尽快有一艘下线；保护首单，不替代长期的混编排产。
     firstTier: { weight: 3.0, patience: 1.65 },
-    emergencyMul: 1.2,      // 家门口有敌人时全线赶工：防守方优势，给逆转留余地          // 排产时只考虑这么多秒内攒得起的舰种
+    emergencyMul: 1.2,      // 公开围困判定成立时全线赶工
     frontJoinRadius: 2600,  // 前沿船台下线的舰直接并入这个范围内最近的己方打击编队；范围内没有才回预备队
   },
 
@@ -47,12 +52,11 @@ export const BALANCE = {
   ai: {
     thinkEvery: 30,         // 势力层思考间隔（tick）
     retargetEvery: 180,     // 编队重选目标间隔（tick）
-    homeRadius: 1500,       // 这个范围内的敌人算「母星受威胁」
     localRadius: 950,       // 评估目标周围守军的半径
     forceLaunchAfter: 28,   // 集结超过这么久强制出击，防止憋着不打
     retreat: { below: 0.7, outmatched: 1.6 },   // 编队战力跌破出征时的这个比例、且周围敌军超过自身这么多倍，就提前撤回预备队
     homeGuardValue: 420,    // 评估时母星自身火力折算的战力
-    squadBreak: 0.3,        // 编队剩余战力低于出征时这个比例则撤回
+    squadBreak: 0.3,        // 仅供旧策略读取。内置策略使用 doctrine.breakAt 与 retreat.below
     facilityReserve: 1.4,   // 资金超过设施造价这么多倍才扩建
 // 研发投入：AI 每次思考按局势从这几档里选一个比例，这个比例的收入划作研发经费（见 strategic.js 的 chooseTechShare）。
     // 势力可用 doctrine.techBias 整体放大或缩小（上限 1）。
@@ -86,14 +90,18 @@ export const BALANCE = {
       homeSide: { until: 150, bonus: 1.8 },   // 开局这么多秒内，离自家母星比离任何敌方母星都近的空节点加权：先占自己这一侧   // 离自家母星这么近的节点（卫星）优先拿下：路最短、最好守，被别人占着等于后院起火
     },
     // 外围骚扰的召回缺口至少应占编队一定比例；母星实际受击或残血时跳过门槛。
-    defense: { warningLead: 3, minRecallShare: 0.35, hitGrace: 6, criticalHp: 0.4, releaseAfter: 10, reserveShare: 0.6, finishHp: 0.4, finishDistance: 1900 },
+    defense: { minRecallShare: 0.35, releaseAfter: 10, reserveShare: 0.6, finishHp: 0.4, finishDistance: 1900 },
     // joinDistance：离锚点超过此距离的成员（刚并入、还在路上的增援）不计入重心，自己追上来，不拖住前线
     cruiseContactLead: 1.5, // 按敌方对本舰可用射程与减速余量判定接敌。
     cruiseHitGrace: 4,     // 接敌或刚受击时不使用巡航，围攻继续推进也不能借巡航穿越对手射程带。
     cruise: 2.4,          // 无接战目标时加快行军，交战后恢复各舰种原有速度与风格。
     cruiseBySides: { 5: 3.75, 6: 3.75 },   // 大阵容的后续战线更远，仅压缩脱战转场，不加快交战机动。
     formation: { wingRanks: 4, rearSpacing: 58, regroupLag: 600, joinDistance: 1500 },
+    missionDeviation: 240,  // 保持任务：目标中心到剩余航线的最大距离，也是阵位横移上限
     repair: { danger: 150, searchEvery: 30, radiusFrac: 0.6, switchDistance: 160 },
+    // 外敌入侵停火后（sim/ai/brains/default/endgame.js）：入侵建筑的挑选倍率（越小越先打：前哨 > 船坞 > 巢门），
+    // 侵蚀进度过 saveNodeAt 的节点按距离 × saveNodePref 参与挑选（越小越急着去救）
+    invasion: { structPref: { void_outpost: 0.7, void_forge: 0.85, void_gate: 1.1 }, saveNodeAt: 0.25, saveNodePref: 0.6 },
     // 决战开始后所有幸存者都知道没有后援了：不再回防、不再撤退、不再占点，全军直取对手的母星与舰队
     // 离得近的舰队比远处已经停产的母星更急；清完舰队后仍会攻打建筑。
     finale: {
@@ -165,6 +173,24 @@ export const BALANCE = {
     structure: { frac: 0.35, floor: 0.1 }, // 建筑（不含母星）：扣最大生命的比例，最多扣到这个残血比例，彗星不摧毁建筑
   },
 
+  // 流星雨（sim/systems/meteors.js）：和彗星轮流出现（排期、预告时长、间隔都用上面 comet 的），一条宽雨带里陆续飞过上百颗小陨石
+  meteor: {
+    enabled: true,
+    count: [90, 130],       // 一场的陨石数
+    dur: 8,                 // 秒；陨石在这段时间里陆续进场
+    width: 1700,            // 雨带宽度
+    offset: 0.5,            // 雨带中线离地图中心最远多少（占战场半径的比例）
+    speed: [900, 1250],     // 每秒
+    spread: 0.05,           // 方向抖动（弧度）
+    size: [7, 15],          // 陨石半径
+    hp: 14,                 // 耐久：近防打掉一颗要的伤害（导弹艇的蜂群导弹是 8）
+    // 固定伤害（按舰级）：砸中几次扣几次，没有上限。先打护盾、再打船体（无视装甲），所以护盾厚的势力扛得更多。
+    // 小艇一两下就毁；中型舰约两三下；大舰在雨带中间被砸得越多伤得越重
+    hit: { small: 90, medium: 180, large: 150, capital: 120, flagship: 120 },
+    rockDmg: 30,            // 砸在小行星上的伤害（按半径 10 折算）
+    structureFloor: 0.1,    // 建筑（不含母星）最多被砸到这个残血比例；母星不受影响
+  },
+
   // 小行星碎裂（sim/systems/asteroids.js）：炮弹、导弹打在石头上扣耐久，打穿后裂成碎块
   asteroid: {
     enabled: true,
@@ -205,15 +231,17 @@ export const BALANCE = {
   // Lv6 终极武器（sim/systems/superweapon.js；各家武器见 data/superweapons.js，研发费用在势力的 research.superweapon，建筑造价在 data/facilities.js）
   superweapon: {
     slotDist: 620,          // 武器建筑离母星中心多远（背向战场中心一侧）
-    charge: 45,             // 充能秒数；首次建成免费充能一次
-    chargeCost: 650,        // 之后每次充能的花费
+    charge: 45,             // 首次建成后免费充能的秒数
+    recharge: 75,           // 之后每次充能的秒数：主要靠它控制开火频率
+    chargeCost: 250,        // 之后每次充能的花费（用户 2026-12-11：降低花费，主要靠充能时间平衡）
     cooldown: 50,           // 开火后多少秒才能再充能
+    aim: 5,                 // 瞄准：选定目标后多少秒才开火，顶部横幅与镜头在这段时间里先到（用户 2026-12-11）
     delay: 1.2,             // 打舰队：开火到命中的秒数（孢云、弹幕从这时开始逐跳、逐发）
     // 打舰队时按舰级扣最大船体的比例（再乘各家武器的 power），绕过护盾与装甲
     hit: { small: 1, medium: 0.8, large: 0.55, capital: 0.4, flagship: 0.25 },
-    // 打基地：重创不摧毁。母星扣 hull 比例的船体、最低留 floor；护盾清零；母星 radius 内的设施与平台各扣 structures 比例（可能被打掉）
+    // 打基地：母星扣 hull 比例的船体、最低留 floor，护盾清零；母星 radius 内的轨道建筑（船坞、炮台、平台、武器建筑）全部摧毁（用户 2026-12-11）
     // worth：AI 拿打基地和打舰队比较时，把母星满额那一截折算成多少舰船价值
-    base: { delay: 1.6, hull: 0.6, floor: 0.08, radius: 1300, structures: 0.7, worth: 1300 },
+    base: { delay: 1.6, hull: 0.6, floor: 0.08, radius: 1300, worth: 1300 },
     // 默认 AI（ai/brains/default/superweapon.js）
     ai: {
       minRatio: 0.6, maxRatio: 1.8,   // 僵持：和最强对手的战力比在这个区间
@@ -225,7 +253,8 @@ export const BALANCE = {
       decayTime: 90, decayFloor: 0.5,   // 充满后等得越久门槛越低：decayTime 秒降到 decayFloor 倍
       holdMax: 30,          // 充满后等这么多秒还没有够分量的目标，就挑分量最大的打
       leaderBase: 1.3,      // 打最强对手的母星时估值乘这个：压住领先者
-      baseMinHp: 0.35,      // 母星船体低于这个比例的不打（重创有保底，打了也白打）
+      baseNeed: 1.6,        // 打基地的门槛是打舰队门槛的这么多倍
+      baseOver: 1.3,        // 且分量要比最好的打舰队落点高出这么多倍才选打基地（用户 2026-12-11：少打基地）
     },
   },
 

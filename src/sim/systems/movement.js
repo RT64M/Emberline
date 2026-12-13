@@ -1,5 +1,5 @@
 // 机动：朝控制点转向、沿舰首方向加速，速度向期望值逼近（大舰因此有明显的惯性漂移）。
-import { angDiff, clamp } from '../math.js';
+import { angDiff, clamp, atan2, cos, sin } from '../math.js';
 import { cometDodge } from './comets.js';
 
 const dodge = { x: 0, y: 0, nx: 0, ny: 0 };
@@ -17,19 +17,20 @@ export function movement(world) {
     const dx = c.x - u.x, dy = c.y - u.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     const arrived = dist < 14;
-    const want = arrived ? (c.face === c.face ? c.face : u.rot) : Math.atan2(dy, dx);
+    const want = arrived ? (c.face === c.face ? c.face : u.rot) : atan2(dy, dx);
     const diff = angDiff(want, u.rot);
     u.rot += clamp(diff, -def.turn * dt, def.turn * dt);
     // 被彗核撞到后的翻滚：盖过舵效，约一秒后停下
     if (u.tumble) { u.rot += u.tumble * dt; u.tumble *= 0.96; if (Math.abs(u.tumble) < 0.05) u.tumble = 0; }
 
     let sp = arrived ? 0 : Math.min(c.speed, dist * 2);
+    if (u.slowUntil > world.time) sp *= 1 - u.slow;   // 引力井里的敌舰（systems/gravity.js）
     // 舰首没对准时少给油，否则大舰会绕着目标画大圈
-    const align = Math.cos(diff);
+    const align = cos(diff);
     sp *= align > 0 ? 0.25 + 0.75 * align : 0.25;
     const k = Math.min(1, (def.accel / def.speed) * dt);
-    u.vx += (Math.cos(u.rot) * sp - u.vx) * k;
-    u.vy += (Math.sin(u.rot) * sp - u.vy) * k;
+    u.vx += (cos(u.rot) * sp - u.vx) * k;
+    u.vy += (sin(u.rot) * sp - u.vy) * k;
 
     // 同阵营舰船互相让开
     let px = 0, py = 0;

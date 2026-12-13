@@ -9,6 +9,7 @@ export const FLAMES = {
   veil: { core: '#ffe2ff', tint: null, len: 2.0, width: 0.95, flicker: 0.28, pulse: 9, idle: 0.4 },
   lumen: { core: '#f2feff', tint: null, len: 4.2, width: 0.42, flicker: 0.05, pulse: 45, idle: 0.3 },
   ash: { core: '#ffe2a6', tint: '#ff6a2a', len: 2.9, width: 0.7, flicker: 0.38, pulse: 37, idle: 0.18 },
+  abyss: { core: '#f0ffe0', tint: null, len: 2.4, width: 0.85, flicker: 0.45, pulse: 19, idle: 0.45 },   // 邪火：粗、短、跳得厉害
 };
 // 各家船台的建造工艺。renderer 里的舰体显形：floor 开工时已装好的比例、alpha 装配中的透明度；grow 非空时改为从 grow 倍大小长大（胚胎）。
 // 发光层的工艺特效由 kind 选（见 createVfx 里的 build）；line 是蓝图虚线颜色（null 用势力色）。新势力在这里加一项。
@@ -17,6 +18,7 @@ export const BUILD = {
   veil: { kind: 'hatch', grow: 0.3, line: null },
   lumen: { kind: 'converge', floor: 0.05, alpha: 0.8, line: '#c8fbff' },
   ash: { kind: 'arms', floor: 0.18, alpha: 1, line: '#ffb070' },
+  abyss: { kind: 'converge', floor: 0.05, alpha: 0.75, line: '#b8ff9a' },   // 魔铸船坞：舰体从邪火里凝出来
 };
 const SHIELD = { color: '#9fe8ff', edge: '#e0faff', base: 0.025, full: 0.03, hit: 0.24, hitTime: 1.0, rim: 0.05, rimFull: 0.1, rimHit: 0.55 };
 
@@ -47,6 +49,14 @@ export function createVfx(ctx, glow) {
         const fl = 1 + F.flicker * noise(t + u.id * 0.37 + i * 1.9, F.pulse);
         const x = ix + (ex * c - ey * s) * r, y = iy + (ex * s + ey * c) * r;
         plume(x, y, back, n * F.len * k * fl, n * F.width * (0.75 + 0.25 * k), tint, F.core, 0.55 + 0.4 * k);
+        if(n>3 && thrust>.18){
+          const len=n*F.len*k*fl;
+          for(let j=1;j<=3;j++){
+            const l=len*j*.205, g=n*(.42-j*.059);
+            ctx.globalAlpha=k*(.7-j*.11);
+            ctx.drawImage(glow(F.core),x-c*l-g,y-s*l-g,g*2,g*2);
+          }
+        }
         ctx.globalAlpha = 0.5 + 0.3 * k;   // 喷口本身一团光
         ctx.drawImage(glow(tint), x - n * 0.9, y - n * 0.9, n * 1.8, n * 1.8);
       }
@@ -72,15 +82,31 @@ export function createVfx(ctx, glow) {
     },
 
     // 护盾受击涟漪（effects.js 的 shieldhit 粒子）：朝攻击方的一段弧亮起、向两边铺开，接触点一团光
-    shieldHit(p, px) {
-      const u = p.u, k = 1 - p.t / p.life, R = p.size * (1 + 0.05 * (1 - k)), half = 0.3 + 0.75 * (1 - k);
+    shieldHit(p, px, mesh) {
+      const u = p.u, k = 1 - p.t / p.life, R = p.size * (1 + 0.05 * (1 - k)), half = .24 + 2.71 * (1 - k);
+      if(!u.shield)return;
+      if(mesh && R>9*px){
+        for(let i=1;i<=2;i++){
+          const span=half-i*.32;
+          if(span<=0)continue;
+          ctx.strokeStyle=SHIELD.color;ctx.globalAlpha=k*.54;ctx.lineWidth=px;
+          ctx.beginPath();ctx.arc(u.x,u.y,R*(1-i*.04),p.ang-span,p.ang+span);ctx.stroke();
+        }
+        const g=R*.22+px*2;
+        for(const s of [-1,1]){
+          const a=p.ang+half;
+          ctx.globalAlpha=k*.87;
+          ctx.drawImage(glow(SHIELD.color),u.x+R*Math.cos(s>0?a:p.ang-half)-g,u.y+R*Math.sin(s>0?a:p.ang-half)-g,2*g,2*g);
+        }
+      }
       ctx.strokeStyle = SHIELD.edge;
       ctx.globalAlpha = k;
       ctx.lineWidth = Math.max(R * 0.06 * k, 1.2 * px);
       ctx.beginPath(); ctx.arc(u.x, u.y, R, p.ang - half, p.ang + half); ctx.stroke();
       ctx.strokeStyle = SHIELD.color;
       ctx.globalAlpha = k * 0.5;
-      ctx.lineWidth = Math.max(R * 0.16 * k, 2 * px);
+      if(!mesh){ctx.globalAlpha=1;return}
+      ctx.lineWidth = Math.max(R * 0.14 * k, 2 * px);
       ctx.stroke();
       const cx = u.x + Math.cos(p.ang) * R, cy = u.y + Math.sin(p.ang) * R, g = Math.max(R * 0.45 * k, 4 * px);
       ctx.globalAlpha = k;

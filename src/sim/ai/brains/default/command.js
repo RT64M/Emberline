@@ -2,8 +2,9 @@
 // 目标统一打分：母星、设施、防御平台、节点、敌方编队，多方局里的合纵、趁虚而入都从打分里出来。
 import { UNIT_DEFS } from '../../../../data/index.js';
 import { createSquad, joinSquad } from '../../../entities.js';
-import { clamp } from '../../../math.js';
+import { clamp, hypot } from '../../../math.js';
 import { hostileStrength, interceptOrbit, orbitAt } from '../../kit.js';
+import { homeUrgent } from '../../../systems/threat.js';
 import { maxRevivals } from '../../../systems/exile.js';
 import { foe } from '../../../relations.js';
 import { plan as endgamePlan, pick as endgamePick } from './endgame.js';
@@ -46,7 +47,7 @@ function chooseTarget(world, F, sq) {
     const o = other.order;
     if (other.f === F.idx && o.type === 'capture') guarded.add(o.node);
     if (swarm && other.f === F.idx && o.type === 'intercept' && o.sq && !o.sq.dead &&
-        Math.hypot(other.cx - sq.cx, other.cy - sq.cy) < swarm.supportReach) swarmTargets.add(o.sq);
+        hypot(other.cx - sq.cx, other.cy - sq.cy) < swarm.supportReach) swarmTargets.add(o.sq);
     if (multi && o.type === 'attack' && o.unit?.alive && o.unit.isHome &&
         world.factions[other.f].alive && other.str > 0) support[o.unit.f] += other.str;
   }
@@ -83,21 +84,21 @@ function chooseTarget(world, F, sq) {
   let best = null, bs = -1, bestRatio = 0;
 
   const consider = (type, x, y, owner, base, unit, node, esq, travel) => {
-    const d = travel ?? Math.hypot(x - sq.cx, y - sq.cy);
+    const d = travel ?? hypot(x - sq.cx, y - sq.cy);
     // 正在进攻该母星的第三方仍可能交火，但不应当作完整守军来估算。
     const crossfire = multi && unit?.isHome && world.factions[owner].ai.threatBy >= 0 &&
       world.factions[owner].ai.threatBy !== F.idx ? end.crossfireWeight : 1;
     let strength = sq.str;
     if (unit?.isHome) for (const other of partners) {
       // 友军确实在附近围攻时才计入可合用兵力；辉晶保留自己的精英纵队协同尺度。
-      if (other.order.unit === unit && Math.hypot(other.cx - x, other.cy - y) < (column?.supportReach ?? end.supportReach)) {
+      if (other.order.unit === unit && hypot(other.cx - x, other.cy - y) < (column?.supportReach ?? end.supportReach)) {
         strength += other.str * (column?.supportShare ?? end.supportShare * siege);
       }
     }
     let ratio = strength / (hostileStrength(world, x, y, ac.localRadius, F.idx, owner, crossfire) * doc.caution + 30);
     if (finale && ratio < 1) ratio = 1;   // 没有以后了：不再因为守军强就绕着走
     // 剩余作战窗口有限，按该编队的实际航速压低远途目标，不让重舰为了偷家白走半张图。
-    const eta = finale && speed > 0 ? Math.hypot(x - sq.cx, y - sq.cy) / speed / finale.contactTime : 0;
+    const eta = finale && speed > 0 ? hypot(x - sq.cx, y - sq.cy) / speed / finale.contactTime : 0;
     let sc = (base * clamp(ratio, 0.1, 1.6)) / (eta ? 1 + eta * eta : 1 + d / 2600);
     if (routes) {
       // 射程吃亏时不要被移动舰队带着跑；切补给线，迫使远程舰回头争夺固定目标。
@@ -123,9 +124,10 @@ function chooseTarget(world, F, sq) {
     if (cur.type === type && cur.unit === unit && cur.node === node && cur.sq === esq) sc *= opening ? 1.3 : oc.stick;
     if (fragileHome && type !== 'deny') {
       // 复国后残血母星已无第二次复国机会：优先处理离自家更近的威胁与节点，避免主力远征跨图导致残血母星被偷家
-      const fromHome = Math.hypot(x - F.home.x, y - F.home.y);
+      const fromHome = hypot(x - F.home.x, y - F.home.y);
       sc /= 1 + fromHome / dg.fragileLeash;
     }
+    if (F.brain.objective) sc *= F.brain.objective(world, F, sq, type, x, y, owner, unit, node, esq);
     if (sc > bs) { bs = sc; bestRatio = ratio; best = { type, x, y, unit, node, sq: esq, tf: owner }; }
   };
 
@@ -149,7 +151,7 @@ function chooseTarget(world, F, sq) {
     const allied = multi ? support[E.idx] / (E.strength + ac.homeGuardValue + support[E.idx]) : 0;
     const assault = 1 + siege * ((multiMatch ? end.multiSiegeMax : end.siegeMax) + allied * end.coordinate);
     const vulnerability = 1 - hp;
-    const d = Math.hypot(E.home.x - sq.cx, E.home.y - sq.cy);
+    const d = hypot(E.home.x - sq.cx, E.home.y - sq.cy);
     // 离得近的舰队才有机会完成围攻，别为了全图最弱者横穿战区。
     const travel = siege > 0 ? d * (1 + siege * (d / end.homeTravel - 1)) : d;
     consider('attack', E.home.x, E.home.y, E.idx,
@@ -172,7 +174,7 @@ function chooseTarget(world, F, sq) {
     // Lv6 武器建筑：在建、充能、已充满的都值得拔，越接近开火越急
     const sw = E.sw?.u;
     if (sw?.alive) {
-      const S = E.sw, k = S.phase === 'ready' ? 1 : S.phase === 'charging' ? 0.5 + 0.5 * (world.time - S.at) / (S.until - S.at) : 0.4;
+      const S = E.sw, k = S.phase === 'ready' || S.phase === 'aiming' ? 1 : S.phase === 'charging' ? 0.5 + 0.5 * (world.time - S.at) / (S.until - S.at) : 0.4;
       consider('attack', sw.x, sw.y, E.idx, facBias * ac.superweaponTarget * k, sw, null, null);
     }
   }
@@ -188,17 +190,17 @@ function chooseTarget(world, F, sq) {
     if (finale) break;   // 决战里没有收入，节点不再值得分兵
     if (nd.owner === F.idx) continue;
     const T = nd.type;
-    let d = Math.hypot(nd.x - sq.cx, nd.y - sq.cy), risk = 1, nearHome = false, canHold = false, sfNear = false;
+    let d = hypot(nd.x - sq.cx, nd.y - sq.cy), risk = 1, nearHome = false, canHold = false, sfNear = false;
     if (!opening && speed > 0) {
       const t = interceptOrbit(nd, sq.cx, sq.cy, speed, ac.orbit.lookahead, projected);
-      d = Math.hypot(projected.x - sq.cx, projected.y - sq.cy);
+      d = hypot(projected.x - sq.cx, projected.y - sq.cy);
       orbitAt(F.body, t, home);
-      const ours = Math.hypot(projected.x - home.x, projected.y - home.y);
+      const ours = hypot(projected.x - home.x, projected.y - home.y);
       let nearest = Infinity;
       for (const E of world.factions) {
         if (!E.alive || E === F) continue;
         orbitAt(E.body, t, home);
-        nearest = Math.min(nearest, Math.hypot(projected.x - home.x, projected.y - home.y));
+        nearest = Math.min(nearest, hypot(projected.x - home.x, projected.y - home.y));
       }
       risk -= ac.orbit.approachRisk * clamp((ours - nearest) / ac.orbit.riskDistance, 0, 1);
       nearHome = column && ours < nearest && ours < column.supplyReach;
@@ -206,18 +208,18 @@ function chooseTarget(world, F, sq) {
       sfNear = sf && ours < nearest + sf.nearBias;
     }
     let value = T.weight * nd.value;
-    const fromHome = Math.hypot(nd.x - F.home.x, nd.y - F.home.y);
+    const fromHome = hypot(nd.x - F.home.x, nd.y - F.home.y);
     if (fromHome < oc.doorstep.radius) value *= oc.doorstep.bonus;
     if (nd.owner < 0 && world.time < oc.homeSide.until) {
       // 开局先把自己这一侧的空节点拿下，再去争中央和对方已占的点；否则空着自家后院去撞对面舰队。
       let nearest = Infinity;
-      for (const E of world.factions) if (E !== F && E.alive) nearest = Math.min(nearest, Math.hypot(nd.x - E.home.x, nd.y - E.home.y));
+      for (const E of world.factions) if (E !== F && E.alive) nearest = Math.min(nearest, hypot(nd.x - E.home.x, nd.y - E.home.y));
       if (fromHome < nearest) value *= oc.homeSide.bonus;
     }
     if (moonCovered && cur.node?.orbit.parent !== F.body) {
       // 首波已经照看家门口，其他编队不必重复绕母星；把战斗导向更容易相遇的节点。
       if (guarded.has(nd)) value *= oc.duplicate;
-      else if (nd.orbit.parent !== F.body && Math.hypot(nd.x - world.cx, nd.y - world.cy) < oc.openingFront.reach) value *= oc.openingFront.leader;
+      else if (nd.orbit.parent !== F.body && hypot(nd.x - world.cx, nd.y - world.cy) < oc.openingFront.reach) value *= oc.openingFront.leader;
     }
     // 单挑丢光近处节点，战列舰还没打到对方家门，产能就先落后一截。
     // 缺地时让前卫和主力都先找可守的立足点，足够之后才回到常态目标排序。
@@ -245,13 +247,13 @@ function chooseTarget(world, F, sq) {
   }
   for (const es of world.squads) {
     // 刚集结的预备队也是战斗目标；否则会越过家门口的敌人才向远处打击队下令。
-    if (!foe(world, es.f, F.idx) || (!finale && es.role !== 'strike') || es.dead || !es.members.length) continue;
+    if (!foe(world, es.f, F.idx) || (!finale && es.role !== 'strike' && es.role !== 'player') || es.dead || !es.members.length) continue;
     consider('intercept', es.cx, es.cy, es.f, fleetBias * 0.75 * (finale ? finale.fleetBias : 1), null, null, es);
   }
   if (best) {
     if (best.type !== cur.type || best.unit !== cur.unit || best.node !== cur.node || best.sq !== cur.sq) {
       const siegeTime = !finale && siege > 0 && best.unit?.isHome && speed > 0
-        ? Math.min(end.maxCommit, end.commitTravel * Math.hypot(best.x - sq.cx, best.y - sq.cy) / speed) : 0;
+        ? Math.min(end.maxCommit, end.commitTravel * hypot(best.x - sq.cx, best.y - sq.cy) / speed) : 0;
       sq.retargetAt = world.tick + (opening ? ac.retargetEvery
         : Math.max(ac.retargetEvery, Math.ceil(Math.max(oc.switchAfter, siegeTime) / world.dt)));
       // 锚点若已开去上一处，换令后从队伍当前位置重新带路。
@@ -296,7 +298,15 @@ function launchSquad(world, F, units, str, tag = null) {
 export function think(world, F) {
   const ac = world.cfg.ai, doc = F.def.doctrine, ai = F.ai;
   const R = F.reserve;
-  const strikes = world.squads.filter((s) => s.f === F.idx && s.role === 'strike' && !s.dead);
+  const player = world.player === F;
+  // 指挥席只委托 strike 队。新舰和援军仍待命，不参与自动组队。
+  if (player) {
+    Object.assign(R.order, { type: 'hold', x: F.rally.x, y: F.rally.y });
+    F.reinforce.units = null;
+  }
+  const strikes = world.squads.filter(s => s.f === F.idx && s.role === 'strike' && !s.dead &&
+    (!player || s.members.some(u => u.alive && u.value > 0)));
+  if (player && !strikes.length) return;
   endgamePlan(world, F, strikes);
   const eg = F.ai.eg;
 
@@ -307,24 +317,24 @@ export function think(world, F) {
     for (const sq of strikes) { sq.recalled = false; chooseTarget(world, F, sq); }
   }
   // 回防：预备队先顶上；不够就按距离从近到远召回打击编队
-  if (ai.threat > 0) { R.order.type = 'defend'; R.order.x = ai.threatX; R.order.y = ai.threatY; }
-  else { R.order.type = 'hold'; R.order.x = F.rally.x; R.order.y = F.rally.y; }
+  if (!player && ai.threat > 0) { R.order.type = 'defend'; R.order.x = ai.threatX; R.order.y = ai.threatY; }
+  else if (!player) { R.order.type = 'hold'; R.order.x = F.rally.x; R.order.y = F.rally.y; }
   const dc = ac.defense, dg = doc.defenseGuard;
   const fragile = dg?.fragileHp && F.home.hp < F.home.maxHp * dg.fragileHp;
   const threatMul = (dg ? dg.threatScale : 1) * (fragile ? dg.fragileThreatMul : 1);
   let need = finale ? 0 : ai.threat * threatMul - dc.reserveShare * (R.str + ac.homeGuardValue * (dg ? dg.homeGuardScale : 1));
   const byDist = strikes.slice().sort((a, b) => Number(b.recalled) - Number(a.recalled) ||
-    Math.hypot(a.cx - ai.threatX, a.cy - ai.threatY) / (a.speed || 1) -
-    Math.hypot(b.cx - ai.threatX, b.cy - ai.threatY) / (b.speed || 1) || a.id - b.id);
+    hypot(a.cx - ai.threatX, a.cy - ai.threatY) / (a.speed || 1) -
+    hypot(b.cx - ai.threatX, b.cy - ai.threatY) / (b.speed || 1) || a.id - b.id);
   for (const sq of byDist) {
     // 眼看就要打下对方母星的编队不召回：换家；但若自家母星已危在旦夕，则优先回救
     const o = sq.order;
     const abortFinish = dg && (F.home.hp < F.home.maxHp * dg.abortFinishHomeHp ||
       ai.threat > (F.ai.homeStr + ac.homeGuardValue) * dg.abortFinishThreat);
     const finishing = !abortFinish && o.type === 'attack' && o.unit?.alive && o.unit.isHome &&
-      o.unit.hp < o.unit.maxHp * dc.finishHp && Math.hypot(sq.cx - o.unit.x, sq.cy - o.unit.y) < dc.finishDistance;
+      o.unit.hp < o.unit.maxHp * dc.finishHp && hypot(sq.cx - o.unit.x, sq.cy - o.unit.y) < dc.finishDistance;
     // 一艘远处骚扰舰不应让整条战列线反复折返；母星真正挨打或残血时仍立即回救。
-    const urgent = world.time - F.home.lastHit < dc.hitGrace || F.home.hp < F.home.maxHp * dc.criticalHp;
+    const urgent = homeUrgent(world, F);
     if (need > 0 && !finishing && (urgent || need >= sq.str * dc.minRecallShare)) {
       need -= sq.str;
       sq.releaseAt = world.time + dc.releaseAfter;
@@ -343,7 +353,7 @@ export function think(world, F) {
     if (sq.recalled) continue;
     // 打残了就撤回去并入预备队，下一波再来
     // 明显打不过时提早撤：已折损一截且局部敌军远强于自己，保住剩下的船去抢点，而不是耗到见底。
-    if (!finale && (sq.str < sq.launchStr * doc.breakAt || sq.str < sq.launchStr * ac.retreat.below)) {
+    if (!player && !finale && (sq.str < sq.launchStr * doc.breakAt || sq.str < sq.launchStr * ac.retreat.below)) {
       const local = hostileStrength(world, sq.cx, sq.cy, ac.localRadius, F.idx);
       if ((world.time > sq.commitUntil && sq.str < sq.launchStr * doc.breakAt && local > sq.str) ||
         (sq.str < sq.launchStr * ac.retreat.below && local > sq.str * ac.retreat.outmatched)) { mergeInto(sq, R); continue; }
@@ -351,6 +361,8 @@ export function think(world, F) {
     if (sq.str > sq.launchStr) sq.launchStr = sq.str;
     if (orderDone(world, sq, F) || world.tick >= sq.retargetAt || eg && (eg.all || eg.set.has(sq))) chooseTarget(world, F, sq);
   }
+
+  if (player) return;
 
   // 援军到场：和预备队里能打的船合成一支反击编队立刻出征，家门口有敌情就先解围；出征后一段时间内不轻易撤
   // （援军散进预备队按波次慢慢送出去时，多半被逐批吃掉，翻不了盘）

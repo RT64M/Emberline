@@ -1,6 +1,6 @@
 // 单位、弹药、编队、设施的构造与编队成员管理。
 import { UNIT_DEFS, WEAPONS } from '../data/index.js';
-import { TAU } from './math.js';
+import { TAU, cos, sin } from './math.js';
 
 export function createUnit(world, defId, f, x, y, rot = 0) {
   const def = UNIT_DEFS[defId];
@@ -14,6 +14,8 @@ export function createUnit(world, defId, f, x, y, rot = 0) {
     alive: true, lastHit: -99, born: world.time,
     squad: null, doom: 0, building: null, slot: -1, ward: 0, wardUntil: 0,
     ctl: { x, y, speed: 0, face: NaN },
+    fire: { focusId: null, order: null, wait: null },
+    hangarParent: null,
     ai: { state: 'idle', t: 0, focus: null, ox: 0, oy: 0 },
     mounts: def.mounts.map((m) => ({
       w: WEAPONS[m.w], wid: m.w, ox: m.x * def.radius, oy: m.y * def.radius, base: m.base, arc: m.arc,
@@ -24,6 +26,11 @@ export function createUnit(world, defId, f, x, y, rot = 0) {
     kills: 0,
   };
   world.units.push(u);
+  // 力场发生器（systems/fields.js）：状态挂在单位上，并登记到 world.fieldGens
+  if (def.field) {
+    u.field = { hp: def.field.hp, max: def.field.hp, up: true, lastHit: -99 };
+    (world.fieldGens || (world.fieldGens = [])).push(u);
+  }
   return u;
 }
 
@@ -32,7 +39,7 @@ export function createProjectile(world, w, f, x, y, ang, tgt, owner) {
   const sp = missile ? w.speed * 0.35 : w.speed;
   const p = {
     id: world.nextId++, w, f, x, y, px: x, py: y, rot: ang,
-    vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, sp,
+    vx: cos(ang) * sp, vy: sin(ang) * sp, sp,
     life: w.life || (w.range / w.speed) * 1.08, hp: w.hp || 0,
     missile, tgt: missile ? tgt : null, owner, alive: true, claim: 0,
   };
@@ -43,7 +50,7 @@ export function createProjectile(world, w, f, x, y, ang, tgt, owner) {
 export function createSquad(world, f, role, x, y) {
   const sq = {
     id: world.nextId++, f, role, members: [],
-    order: { type: 'hold', x, y, unit: null, node: null, sq: null, tf: -1 },
+    order: { type: 'hold', x, y, unit: null, node: null, sq: null, tf: -1, deviation: 'free', fire: null },
     ax: x, ay: y, cx: x, cy: y, heading: 0, speed: 0,
     str: 0, launchStr: 0, retargetAt: 0, recalled: false, commitUntil: 0,
   };
@@ -63,7 +70,7 @@ export function joinSquad(u, sq) {
 
 // 挂点或船台在世界坐标里的位置
 export function localToWorld(u, ox, oy, out) {
-  const c = Math.cos(u.rot), s = Math.sin(u.rot);
+  const c = cos(u.rot), s = sin(u.rot);
   out.x = u.x + ox * c - oy * s;
   out.y = u.y + ox * s + oy * c;
   return out;
@@ -73,8 +80,8 @@ export function localToWorld(u, ox, oy, out) {
 export function facilitySlotPos(world, F, k, out) {
   const md = world.mapDef;
   const a = F.homeAng + Math.PI + ((k + 0.5) / md.facilitySlots) * TAU;
-  out.x = F.home.x + Math.cos(a) * md.facilityOrbit;
-  out.y = F.home.y + Math.sin(a) * md.facilityOrbit;
+  out.x = F.home.x + cos(a) * md.facilityOrbit;
+  out.y = F.home.y + sin(a) * md.facilityOrbit;
   out.a = a;
   return out;
 }

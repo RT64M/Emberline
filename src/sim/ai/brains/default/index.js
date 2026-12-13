@@ -1,4 +1,4 @@
-// 默认 AI：项目自带的那一套，也是所有自写 AI 没覆盖到的槽位的回落实现。
+// 原生观战与本地指挥辅助。隔离挑战席只执行参赛包已声明的回调。
 import { think as economyThink } from './economy.js';
 import { think as commandThink } from './command.js';
 import { squad } from './fleet.js';

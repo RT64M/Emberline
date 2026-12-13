@@ -1,12 +1,14 @@
-// 彗星过境：对局中期起周期性横穿战场的星域事件，数值见 balance.comet。
+// 彗星过境：对局中期起周期性横穿战场的星域事件，数值见 balance.comet。与流星雨（meteors.js）轮流出现，共用这里的排期。
 // 排期与选航道用由种子派生的独立随机流：第一颗彗星出现前，战局与没有彗星时逐 tick 一致。
 // world.comet 是当前（或正在预告的）那一颗，公开给界面与 AI：
 //   { id, x, y, dx, dy, speed, radius, ex, ey, len, t0, s, phase: 'warn' | 'pass' | 'out' }
 //   (ex, ey) 是彗核越过战场边界的入口，(dx, dy) 是航向，len 是穿过战场的弦长，t0 是越界时刻，s 是彗核已越过入口多远。
 import { createRng } from '../rng.js';
-import { TAU } from '../math.js';
+import { pickLane } from './lanes.js';
+import { launchShower } from './meteors.js';
 import { killUnit } from './damage.js';
 import { pruneRocks } from './asteroids.js';
+import { cos, pow, sin } from '../math.js';
 
 const SALT = 0x5bd1e995;
 
@@ -14,7 +16,12 @@ export function initComets(world) {
   const cc = world.cfg.comet;
   const rng = createRng(((world.seed >>> 0) ^ SALT) >>> 0 || 1);
   world.comet = null;
-  world.cometSched = { rng, next: cc.enabled ? rng.range(cc.first[0], cc.first[1]) : -1, n: 0 };
+  world.shower = null;
+  world.meteors = [];
+  const next = cc.enabled ? rng.range(cc.first[0], cc.first[1]) : -1;
+  // 星域事件轮流来：彗星、流星雨、彗星……第一场是哪种由种子定
+  const kind = world.cfg.meteor.enabled && rng.next() < 0.5 ? 'shower' : 'comet';
+  world.cometSched = { rng, next, n: 0, kind };
 }
 
 export function comets(world) {
@@ -22,9 +29,14 @@ export function comets(world) {
   const stopAt = world.endless || world.endgame.def.finale === false ? Infinity : world.cfg.finale.startAt - world.cfg.finale.warn;   // 无间断模式没有决战，彗星一直来
   // 决战预告之后不再排新彗星：高潮留给舰队，不让天灾替双方决定胜负
   if (st.next >= 0 && st.next - cc.warn >= stopAt) st.next = -1;
-  if (!world.comet && st.next >= 0 && !world.over && world.time >= st.next - cc.warn) {
-    world.comet = launch(world, cc, st);
-    if (world.comet) world.events.push({ t: 'cometWarn', c: world.comet, secs: cc.warn });
+  if (!world.comet && !world.shower && st.next >= 0 && !world.over && world.time >= st.next - cc.warn) {
+    if (st.kind === 'shower') {
+      world.shower = launchShower(world, cc, st);
+      if (world.shower) { world.events.push({ t: 'showerWarn', s: world.shower, secs: cc.warn }); st.kind = 'comet'; }
+    } else {
+      world.comet = launch(world, cc, st);
+      if (world.comet) { world.events.push({ t: 'cometWarn', c: world.comet, secs: cc.warn }); if (world.cfg.meteor.enabled) st.kind = 'shower'; }
+    }
   }
   const c = world.comet;
   if (!c) return;
@@ -45,29 +57,9 @@ export function comets(world) {
 }
 
 function launch(world, cc, st) {
-  const R = world.size / 2 - 40;   // 与渲染里的战场边界圈一致
   const t0 = st.next;
-  const picks = [];
-  const ships = world.units.filter((u) => u.alive && u.mobile && !u.isStructure);
-  for (let i = 0; i < cc.candidates; i++) {
-    const th = st.rng.range(0, TAU), dx = Math.cos(th), dy = Math.sin(th);
-    // 一半航道纯随机，一半瞄着一艘随机舰船所在的位置穿过：大图上纯随机的彗星多半只扫过空地
-    let b = st.rng.range(-cc.offset, cc.offset) * R;
-    if (i % 2 && ships.length) {
-      const u = ships[st.rng.int(ships.length)];
-      b = (u.x - world.cx) * -dy + (u.y - world.cy) * dx + st.rng.range(-0.5, 0.5) * cc.aimWidth;
-      if (Math.abs(b) > cc.offset * R) continue;
-    }
-    const half = Math.sqrt(R * R - b * b);
-    const lane = { dx, dy, len: half * 2, ex: world.cx - dy * b - dx * half, ey: world.cy + dx * b - dy * half, score: 0, i };
-    if (!clearOfHomes(world, cc, lane, t0)) continue;
-    lane.score = traffic(world, cc, lane);
-    picks.push(lane);
-  }
-  if (!picks.length) { st.next += 10; return null; }
-  // 偏好穿过舰船多的航道，否则大图上的彗星多半只扫过空地；在最好的几条里再随机，免得总是瞄准同一处
-  picks.sort((a, b) => b.score - a.score || a.i - b.i);
-  const L = picks[st.rng.int(Math.min(3, picks.length))];
+  const L = pickLane(world, st.rng, { tries: cc.candidates, offset: cc.offset, aim: cc.aimWidth, keep: (lane) => clearOfHomes(world, cc, lane, t0) });
+  if (!L) { st.next += 10; return null; }
   st.next = t0 + st.rng.range(cc.interval[0], cc.interval[1]);
   const c = {
     id: ++st.n, dx: L.dx, dy: L.dy, ex: L.ex, ey: L.ey, len: L.len, t0,
@@ -90,26 +82,11 @@ function clearOfHomes(world, cc, lane, t0) {
     for (const F of world.factions) {
       if (F.invader) continue;
       const o = F.body.orbit, a = o.a + o.w * ahead;
-      const px = o.parent.x + Math.cos(a) * o.r, py = o.parent.y + Math.sin(a) * o.r;
-      if ((px - hx) ** 2 + (py - hy) ** 2 < cc.homeClear * cc.homeClear) return false;
+      const px = o.parent.x + cos(a) * o.r, py = o.parent.y + sin(a) * o.r;
+      if (pow(px - hx, 2) + pow(py - hy, 2) < cc.homeClear * cc.homeClear) return false;
     }
   }
   return true;
-}
-
-// 航道打分：各家路上的舰船价值分别开方再相加——穿过两家交火处的航道胜过只扫一家大舰队的，撞谁更接近随机
-function traffic(world, cc, lane) {
-  const per = new Array(world.factions.length).fill(0);
-  for (const u of world.units) {
-    if (!u.alive || !u.mobile || u.isStructure) continue;
-    const rx = u.x - lane.ex, ry = u.y - lane.ey;
-    const along = rx * lane.dx + ry * lane.dy;
-    if (along < 0 || along > lane.len) continue;
-    if (Math.abs(ry * lane.dx - rx * lane.dy) < cc.aimWidth) per[u.f] += u.value;
-  }
-  let score = 0;
-  for (const v of per) score += Math.sqrt(v);
-  return score;
 }
 
 function strike(world, cc, c) {
@@ -145,7 +122,7 @@ function strike(world, cc, c) {
   for (const a of world.agrid.query(x, y, radius + 200, world.scratch2)) {
     if (a.dead) continue;
     const dx = a.x - x, dy = a.y - y;
-    if (dx * dx + dy * dy > (radius + a.r * 0.7) ** 2) continue;
+    if (dx * dx + dy * dy > pow(radius + a.r * 0.7, 2)) continue;
     a.dead = true;
     smashed = true;
     c.rocks++;

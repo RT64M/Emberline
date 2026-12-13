@@ -18,3 +18,6 @@ export function segDist2(px, py, ax, ay, bx, by) {
   const cx = ax + dx * t - px, cy = ay + dy * t - py;
   return cx * cx + cy * cy;
 }
+
+// 模拟层用到的超越函数统一从这里取，见 ./detmath.js。
+export { atan2, sin, cos, exp, log, pow, hypot } from './detmath.js';

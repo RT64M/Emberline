@@ -1,5 +1,6 @@
 // 势力注册表。新增势力只需在这里加一条，并在 hulls / facilities / weapons 里补上它用到的条目。
 // name / short / motto 等给人看的文字写成 { zh, en }（见 i18n/lang.js）。
+// incomeMul / multiIncome：单挑和四方以上收入系数。三方取两者均值，各档 AI 和玩家共用。
 // roster：[舰体, 基础排产权重]
 // platforms：三级防御平台（data/facilities.js），解锁等级见 balance.platforms.unlock。
 // nodeStructures：占领节点后把通用的节点建筑换成本势力的版本（见 sim/systems/nodes.js）；没写的沿用通用建筑。
@@ -16,7 +17,7 @@
 //   hullWeight              排产偏好倍率；仍由当前舰队构成和敌军克制关系一起决定
 //   siegeStandoff           风筝舰围攻建筑时停船对准前向挂点
 export const FACTIONS = {
-  helios: {
+  helios: { incomeMul: 0.96, multiIncome: 0.86,
     name: { zh: '赫利俄斯联合', en: 'Helios Union' }, short: { zh: '赫利俄斯', en: 'Helios' }, color: '#ffb23e', motto: { zh: '钢铁战列线', en: 'Line of steel' },
     home: 'helios_home', superweapon: 'helios', platforms: ['helios_platform1', 'helios_platform2', 'helios_platform3'], nodeStructures: { node_battery: 'helios_battery', node_citadel: 'helios_citadel' }, facility: 'helios_yard', facilities: 2, maxFacilities: 4,
     starter: [['helios_frigate', 2], ['helios_interceptor', 4]],
@@ -40,11 +41,11 @@ export const FACTIONS = {
       defenseGuard: { senseRadius: 1950, threatScale: 1.25, homeGuardScale: 0.7, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4 },
     },
   },
-  veil: {
+  veil: { incomeMul: 0.825, multiIncome: 0.96,
     // 保留六座开局孵化巢；收紧扩建上限而非把蜂群改成少量精英。
     name: { zh: '维尔蜂群', en: 'Veil Swarm' }, short: { zh: '维尔', en: 'Veil' }, color: '#c56bff', motto: { zh: '无尽的蜂潮', en: 'The endless swarm' },
     home: 'veil_home', superweapon: 'veil', platforms: ['veil_platform1', 'veil_platform2', 'veil_platform3'], nodeStructures: { node_battery: 'veil_battery', node_citadel: 'veil_citadel' }, facility: 'veil_hive', facilities: 6, maxFacilities: 8,
-    starter: [['veil_drone', 8], ['veil_ravager', 1]],
+    starter: [['veil_drone', 6], ['veil_ravager', 1]],
     roster: [['veil_drone', 2.2], ['veil_stinger', 1.5], ['veil_ravager', 1.5], ['veil_brood', 1.0], ['veil_behemoth', 1.1], ['veil_flagship', 3.15]],
     // 孵化线会吃掉大量周转金；缩短筹款低谷，保留各档研发等待与蜂群扩张节奏。
     research: { medium: [80, 31], large: [160, 78], capital: [300, 68], flagship: [465, 81], superweapon: [950, 90] },
@@ -68,10 +69,10 @@ export const FACTIONS = {
       defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4, siegeStock: 9 },
     },
   },
-  lumen: {
+  lumen: { incomeMul: 1, multiIncome: 0.85,
     name: { zh: '辉晶议会', en: 'Lumen Conclave' }, short: { zh: '辉晶', en: 'Lumen' }, color: '#49d6ff', motto: { zh: '光与壁垒', en: 'Light and bulwark' },
     home: 'lumen_home', superweapon: 'lumen', platforms: ['lumen_platform1', 'lumen_platform2', 'lumen_platform3'], nodeStructures: { node_battery: 'lumen_battery', node_citadel: 'lumen_citadel' }, facility: 'lumen_gate', facilities: 1, maxFacilities: 3,
-    starter: [['lumen_sentinel', 2], ['lumen_wisp', 2]],
+    starter: [['lumen_sentinel', 2], ['lumen_wisp', 4]],
     roster: [['lumen_wisp', 0.9], ['lumen_sentinel', 1.6], ['lumen_templar', 1.6], ['lumen_archon', 1.2], ['lumen_flagship', 3.15]],
     research: { medium: [100, 40], large: [295, 80], capital: [470, 70], flagship: [700, 90], superweapon: [950, 90] },
     doctrine: {
@@ -94,10 +95,10 @@ export const FACTIONS = {
       defenseGuard: { senseRadius: 1900, threatScale: 1.2, homeGuardScale: 0.75, abortFinishHomeHp: 0.4, abortFinishThreat: 1.4 },
     },
   },
-  ash: {
+  ash: { incomeMul: 1.05, multiIncome: 1.24,
     name: { zh: '灰烬流亡者', en: 'Ash Exiles' }, short: { zh: '灰烬', en: 'Ash' }, color: '#ff5d47', motto: { zh: '射程即真理', en: 'Range is truth' },
     home: 'ash_home', superweapon: 'ash', platforms: ['ash_platform1', 'ash_platform2', 'ash_platform3'], nodeStructures: { node_battery: 'ash_battery', node_citadel: 'ash_citadel' }, facility: 'ash_factory', facilities: 2, maxFacilities: 4,
-    starter: [['ash_lancer', 2], ['ash_raider', 3]],
+    starter: [['ash_lancer', 2], ['ash_raider', 4]],
     roster: [['ash_raider', 1.1], ['ash_lancer', 1.8], ['ash_reaver', 1.3], ['ash_corsair', 1.2], ['ash_arsenal', 1.1], ['ash_flagship', 3.15]],
     // 灰烬通常在慢筹款时就被封锁；降低前两档筹款门槛，让巡洋舰能在决战前上场。
     research: { medium: [70, 29], large: [115, 60], capital: [235, 59], flagship: [520, 86], superweapon: [950, 90] },

@@ -1,9 +1,9 @@
 // 默认 AI · 单舰战斗：选对手、按舰种的机动风格给出控制点、重伤撤去维修、护盾轮换、舰载机拴绳。
-// 开火由武器系统独立处理（各挂点自行索敌，会优先打 u.ai.focus）。
-import { segDist2 } from '../../../math.js';
+// 开火由武器系统独立处理（各挂点自行索敌，默认优先打 u.fire.focusId）。
+import { segDist2, atan2, cos, hypot, sin } from '../../../math.js';
 import { foe } from '../../../relations.js';
 import { joinSquad } from '../../../entities.js';
-import { interceptOrbit, formationSlot, cruiseFactor } from '../../kit.js';
+import { interceptOrbit, formationSlot, orderPoint, cruiseFactor } from '../../kit.js';
 
 // 风筝按真正能打到自己的非近防武器估算安全圈，不把短射程等同于无害。
 function threatReach(t, u) {
@@ -17,17 +17,17 @@ function kiteLane(u, t, R, side, world) {
   const sc = world.cfg.ai.salvo, pad = sc.wallPad + u.radius, hi = world.size - pad;
   const c = u.ctl;
   if (c.x >= pad && c.x <= hi && c.y >= pad && c.y <= hi) return;
-  const a = Math.atan2(u.y - t.y, u.x - t.x), radius = R + t.radius, danger = threatReach(t, u);
+  const a = atan2(u.y - t.y, u.x - t.x), radius = R + t.radius, danger = threatReach(t, u);
   let best = Infinity, bx = u.x, by = u.y;
   const consider = (x, y) => {
     if (x < pad || x > hi || y < pad || y > hi) return;
     const closest = Math.sqrt(segDist2(t.x, t.y, u.x, u.y, x, y)) - t.radius;
-    const score = Math.hypot(x - u.x, y - u.y) + sc.pathPenalty * Math.max(0, danger - closest);
+    const score = hypot(x - u.x, y - u.y) + sc.pathPenalty * Math.max(0, danger - closest);
     if (score < best) { best = score; bx = x; by = y; }
   };
   for (let i = 1; i <= sc.wallSteps; i++) for (const sign of [side, -side]) {
     const angle = a + sign * i * sc.wallStep;
-    consider(t.x + Math.cos(angle) * radius, t.y + Math.sin(angle) * radius);
+    consider(t.x + cos(angle) * radius, t.y + sin(angle) * radius);
   }
   // 加入圆与边界的精确交点，角落可以沿墙切出，不必切穿敌舰身边。
   for (const edge of [pad, hi]) {
@@ -47,22 +47,22 @@ function kiteLane(u, t, R, side, world) {
 // 机动风格注册表。入参：u 自己、t 对手、d 到对手表面的距离、R 理想交战距离、side 绕行方向(±1)。
 // 每个函数负责写 u.ctl。
 function orbitPoint(u, t, R, lead, side) {
-  const a = Math.atan2(u.y - t.y, u.x - t.x) + lead * side;
-  u.ctl.x = t.x + Math.cos(a) * (R + t.radius);
-  u.ctl.y = t.y + Math.sin(a) * (R + t.radius);
+  const a = atan2(u.y - t.y, u.x - t.x) + lead * side;
+  u.ctl.x = t.x + cos(a) * (R + t.radius);
+  u.ctl.y = t.y + sin(a) * (R + t.radius);
 }
 
 // 把机动落点收进母舰周围 r 以内（舰载机护航）
 function leash(ctl, c, r, target, range, holdEdge) {
-  const tx = target.x - c.x, ty = target.y - c.y, td = Math.hypot(tx, ty);
+  const tx = target.x - c.x, ty = target.y - c.y, td = hypot(tx, ty);
   if (holdEdge && td + target.radius + range > r && td > 0) {
     // 绕射轨道会越界时，在目标靠母舰的一侧稳住射击，不沿钳制边缘反复折返。
     const hold = Math.max(0, Math.min(r, td - target.radius - range));
     ctl.x = c.x + tx / td * hold; ctl.y = c.y + ty / td * hold;
-    ctl.face = Math.atan2(ty, tx);
+    ctl.face = atan2(ty, tx);
     return;
   }
-  const dx = ctl.x - c.x, dy = ctl.y - c.y, d = Math.hypot(dx, dy);
+  const dx = ctl.x - c.x, dy = ctl.y - c.y, d = hypot(dx, dy);
   if (d > r) { ctl.x = c.x + (dx / d) * r; ctl.y = c.y + (dy / d) * r; }
 }
 
@@ -103,13 +103,13 @@ export const BEHAVIORS = {
     }
     if (needBow || (t.isStructure && d <= R)) {
       if (d > R * pc.holdFrac) { u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed; }
-      else { u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0; u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x); }
+      else { u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0; u.ctl.face = atan2(t.y - u.y, t.x - u.x); }
     } else if (d > R) {
       u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed;
     } else if (d < R * pc.standoffMin) {
-      const a = Math.atan2(u.y - t.y, u.x - t.x) + 0.35 * side;
-      u.ctl.x = u.x + Math.cos(a) * 450;
-      u.ctl.y = u.y + Math.sin(a) * 450;
+      const a = atan2(u.y - t.y, u.x - t.x) + 0.35 * side;
+      u.ctl.x = u.x + cos(a) * 450;
+      u.ctl.y = u.y + sin(a) * 450;
       u.ctl.speed = u.def.speed;
     } else {
       orbitPoint(u, t, R * pc.holdFrac, 0.2, side);
@@ -137,13 +137,13 @@ export const BEHAVIORS = {
     const closeR = R * ac.closeFrac;
     if (needBow && d <= R) {
       u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-      u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+      u.ctl.face = atan2(t.y - u.y, t.x - u.x);
     } else if (d > closeR) {
       beamApproach(u, t, world);
       u.ctl.speed = u.def.speed;
     } else {
       u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-      u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+      u.ctl.face = atan2(t.y - u.y, t.x - u.x);
     }
   },
   // 光束突击（晶矛切入）：压进到副光束也能命中的距离，主光矛就绪时顺势正对，兼顾躲弹与全火力输出
@@ -166,9 +166,9 @@ export const BEHAVIORS = {
   // 风筝：敌人靠近就后撤，始终压在自己的射程边缘
   kite(u, t, d, R, side, world) {
     if (d < R * 0.75) {
-      const a = Math.atan2(u.y - t.y, u.x - t.x) + 0.35 * side;
-      u.ctl.x = u.x + Math.cos(a) * 500;
-      u.ctl.y = u.y + Math.sin(a) * 500;
+      const a = atan2(u.y - t.y, u.x - t.x) + 0.35 * side;
+      u.ctl.x = u.x + cos(a) * 500;
+      u.ctl.y = u.y + sin(a) * 500;
       u.ctl.speed = u.def.speed;
     } else if (t.isStructure && world?.factions[u.f].def.doctrine.siegeStandoff) {
       // 围攻固定目标不必持续横移；横移时舰首鱼雷往往转不进射界。
@@ -176,7 +176,7 @@ export const BEHAVIORS = {
         u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed;
       } else {
         u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-        u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+        u.ctl.face = atan2(t.y - u.y, t.x - u.x);
       }
     } else if (d > R * 1.02) { u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed; }
     else { orbitPoint(u, t, R, 0.3, side); u.ctl.speed = u.def.speed * 0.6; }
@@ -195,7 +195,7 @@ export const BEHAVIORS = {
         u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed;
       } else {
         u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-        u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+        u.ctl.face = atan2(t.y - u.y, t.x - u.x);
       }
       return;
     }
@@ -209,14 +209,14 @@ export const BEHAVIORS = {
     const keepout = Math.min(R * (hasBow ? 1 - sc.snapSpace : 1),
       Math.max(R * sc.kiteMin, Math.min(R, threatReach(t, u) + u.def.speed * sc.reactLead)));
     if (d < keepout) {
-      const a = Math.atan2(u.y - t.y, u.x - t.x);
-      u.ctl.x = u.x + Math.cos(a) * sc.retreatStep;
-      u.ctl.y = u.y + Math.sin(a) * sc.retreatStep;
+      const a = atan2(u.y - t.y, u.x - t.x);
+      u.ctl.x = u.x + cos(a) * sc.retreatStep;
+      u.ctl.y = u.y + sin(a) * sc.retreatStep;
       u.ctl.speed = u.def.speed;
       kiteLane(u, t, R, side, world);
     } else if (needBow && d <= R * 1.1) {
       u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-      u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+      u.ctl.face = atan2(t.y - u.y, t.x - u.x);
     } else if (d > R * 1.02) {
       u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed;
     } else {
@@ -234,8 +234,8 @@ export const BEHAVIORS = {
         ai.state = 'out';
         ai.t = world.time + 1.6 + (u.id % 5) * 0.2;
         const a = u.rot + 0.5 * side;
-        ai.ox = u.x + Math.cos(a) * 700;
-        ai.oy = u.y + Math.sin(a) * 700;
+        ai.ox = u.x + cos(a) * 700;
+        ai.oy = u.y + sin(a) * 700;
       }
     } else {
       u.ctl.x = ai.ox; u.ctl.y = ai.oy;
@@ -266,9 +266,9 @@ export const BEHAVIORS = {
       u.ctl.y = t.y + (t.vy || 0) * 0.35;
       if (bombCd > bc.firedCd || d < bc.minDist) {
         ai.state = 'out';
-        const a = Math.atan2(u.y - t.y, u.x - t.x) + 0.65 * side;
-        ai.ox = u.x + Math.cos(a) * 380;
-        ai.oy = u.y + Math.sin(a) * 380;
+        const a = atan2(u.y - t.y, u.x - t.x) + 0.65 * side;
+        ai.ox = u.x + cos(a) * 380;
+        ai.oy = u.y + sin(a) * 380;
       }
     } else {
       u.ctl.x = ai.ox; u.ctl.y = ai.oy;
@@ -281,7 +281,7 @@ export const BEHAVIORS = {
     const bc = world.cfg.ai.broodmother;
     if (t.isStructure) {
       if (d > R * bc.siegeRange) { u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed; }
-      else { u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0; u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x); }
+      else { u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0; u.ctl.face = atan2(t.y - u.y, t.x - u.x); }
       return;
     }
     let needBow = false;
@@ -290,20 +290,20 @@ export const BEHAVIORS = {
     }
     if (needBow && d <= R * 1.1) {
       u.ctl.x = u.x; u.ctl.y = u.y; u.ctl.speed = 0;
-      u.ctl.face = Math.atan2(t.y - u.y, t.x - u.x);
+      u.ctl.face = atan2(t.y - u.y, t.x - u.x);
     } else if (d < R * bc.kiteMin) {
       let ax = u.x - t.x, ay = u.y - t.y;
-      const len = Math.hypot(ax, ay) || 1;
+      const len = hypot(ax, ay) || 1;
       ax /= len; ay /= len;
       const m = bc.edgeMargin, sz = world.size;
       if (u.x < m || u.x > sz - m || u.y < m || u.y > sz - m) {
-        const cx = world.cx - u.x, cy = world.cy - u.y, cl = Math.hypot(cx, cy) || 1;
+        const cx = world.cx - u.x, cy = world.cy - u.y, cl = hypot(cx, cy) || 1;
         ax = ax * 0.45 + (cx / cl) * 0.55;
         ay = ay * 0.45 + (cy / cl) * 0.55;
       }
-      const a = Math.atan2(ay, ax) + 0.3 * side;
-      u.ctl.x = u.x + Math.cos(a) * 520;
-      u.ctl.y = u.y + Math.sin(a) * 520;
+      const a = atan2(ay, ax) + 0.3 * side;
+      u.ctl.x = u.x + cos(a) * 520;
+      u.ctl.y = u.y + sin(a) * 520;
       u.ctl.speed = u.def.speed;
     } else if (d > R * 1.02) {
       u.ctl.x = t.x; u.ctl.y = t.y; u.ctl.speed = u.def.speed;
@@ -326,7 +326,7 @@ function captureCohesionOn(world, sq, cohesion) {
 
 function findFocus(world, u) {
   const doctrine = world.factions[u.f].def.doctrine, cohesion = doctrine.captureCohesion;
-  const carrier = u.ai.hangarParent, escort = carrier?.alive && doctrine.hangarEscort;
+  const carrier = u.hangarParent, escort = carrier?.alive && doctrine.hangarEscort;
   // 蜂翼共享母舰出击圈警戒；自身绕到母舰背侧时，也能发现出击圈另一侧的可达目标。
   const origin = escort ? carrier : u;
   const r = escort ? escort.leash + u.def.prefRange + escort.sensorPad : world.cfg.sensors.ship;
@@ -352,7 +352,7 @@ function findFocus(world, u) {
     const d = Math.sqrt(dx * dx + dy * dy);
     if (!escort && d > r) continue;
     // 先过滤母舰出击圈外的敌人，再在可达目标中选敌，避免远处高优先级目标遮住近敌。
-    if (escort && Math.hypot(t.x - carrier.x, t.y - carrier.y) - t.radius > escort.leash + u.def.prefRange) continue;
+    if (escort && hypot(t.x - carrier.x, t.y - carrier.y) - t.radius > escort.leash + u.def.prefRange) continue;
     // 在选敌时跳过射程外的导弹拖拽，仍给更近的可战目标留一席，不是先锁定再清空。
     if (d - t.radius > formationReach && !t.isStructure &&
         t.mounts.some((m) => m.w.kind === 'missile' && m.w.range >= cohesion.missileReach)) continue;
@@ -364,12 +364,13 @@ function findFocus(world, u) {
     if (s < bs) { bs = s; best = t; }
   }
   u.ai.focus = best;
+  u.fire.focusId = best?.id ?? null;
 }
 
 const S = { x: 0, y: 0 };
 
 function repairPoint(body, range, u, out) {
-  const dx = u.x - body.x, dy = u.y - body.y, d = Math.hypot(dx, dy);
+  const dx = u.x - body.x, dy = u.y - body.y, d = hypot(dx, dy);
   const k = d > range ? range / d : 1;
   out.x = body.x + dx * k;
   out.y = body.y + dy * k;
@@ -377,12 +378,12 @@ function repairPoint(body, range, u, out) {
 
 function pickRepair(world, u, F) {
   const ac = world.cfg.ai, rc = ac.repair, r = ac.localRadius;
-  let best = null, cost = Math.max(0, Math.hypot(u.x - F.home.x, u.y - F.home.y) - world.cfg.damage.repairRadius * rc.radiusFrac);
+  let best = null, cost = Math.max(0, hypot(u.x - F.home.x, u.y - F.home.y) - world.cfg.damage.repairRadius * rc.radiusFrac);
   for (const nd of world.nodes) {
     if (nd.owner !== F.idx || !nd.type.repair || nd.contested) continue;
     const range = nd.type.range || nd.type.captureRadius || world.cfg.nodes.radius;
     interceptOrbit(nd, u.x, u.y, u.def.speed, ac.orbit.lookahead, S);
-    const d = Math.max(0, Math.hypot(S.x - u.x, S.y - u.y) - range * rc.radiusFrac) -
+    const d = Math.max(0, hypot(S.x - u.x, S.y - u.y) - range * rc.radiusFrac) -
       (nd === u.ai.repairNode ? rc.switchDistance : 0);
     if (d >= cost) continue;
     let danger = 0;
@@ -398,21 +399,70 @@ function pickRepair(world, u, F) {
   u.ai.repairNode = best;
 }
 
+const waypoint = { x: 0, y: 0 };
+
+function followFormation(world, u, sq, t) {
+  const def = u.def;
+  formationSlot(sq, u.ai.formationIndex ?? 0, world.cfg.ai.formation, S);
+  const mode = sq.order.deviation;
+  let remaining = Infinity;
+  if (mode === 'strict' || mode === 'mission') {
+    const goal = sq.steer?.tick === world.tick ? sq.steer : orderPoint(sq, waypoint);
+    const dx = goal.x - sq.ax, dy = goal.y - sq.ay, d = hypot(dx, dy);
+    // 预测最终阵位，而不是追逐锚点时就制动。偏航量不计入终点。
+    remaining = hypot(S.x + dx - u.x, S.y + dy - u.y);
+    if (mode === 'mission') {
+      const limit = world.cfg.ai.missionDeviation;
+      let want = 0;
+      if (t && limit > 0 && d > 1) {
+        const distance = Math.sqrt(segDist2(t.x, t.y, sq.ax, sq.ay, goal.x, goal.y));
+        const lateral = ((t.y - sq.ay) * dx - (t.x - sq.ax) * dy) / d;
+        // 走廊外侧四分之一逐渐收回偏移。走廊外只归队，不追击。
+        want = lateral * Math.max(0, Math.min(1, 4 * (1 - distance / limit)));
+      }
+      const prev = u.ai.missionShift ?? 0, step = def.speed * world.dt;
+      const shift = prev + Math.max(-step, Math.min(step, want - prev));
+      u.ai.missionShift = shift;
+      if (d > 1 && limit > 0) {
+        const offset = shift * Math.min(1, d / limit);
+        S.x -= offset * dy / d;
+        S.y += offset * dx / d;
+      }
+    }
+  }
+  u.ctl.x = S.x; u.ctl.y = S.y;
+  const off = hypot(S.x - u.x, S.y - u.y);
+  const cruise = cruiseFactor(world, u);
+  u.ctl.speed = off > 140 ? def.speed * cruise : Math.min(def.speed * cruise, sq.speed * cruise * 1.05 + 4);
+  if (remaining < Infinity) {
+    // movement 以 k = accel / speed * dt 逼近期望速度。零油门下余程是
+    // v * dt * (1-k) / k；只为超出惯性余程的距离给油。
+    const coast = hypot(u.vx, u.vy) * Math.max(0, def.speed / def.accel - world.dt);
+    u.ctl.speed = remaining < 14 ? 0 : Math.min(u.ctl.speed, Math.max(0, remaining - coast) / world.dt);
+  }
+  u.ctl.face = sq.heading;
+}
+
 // 每步为每艘活着的、可移动的己方舰船调用一次；负责写 u.ctl（目标点、速度、朝向）。
 export function ship(world, u, F) {
   const { tick, time } = world;
   const def = u.def, ai = u.ai;
   const side = u.id & 1 ? 1 : -1;
 
+  const deviation = u.squad?.order.deviation;
+  if (u.hangarParent && !u.hangarParent.alive) u.hangarParent = null;
+  if (deviation !== 'mission' && ai.missionShift) ai.missionShift = 0;
+  const onTask = deviation === 'strict' || deviation === 'mission';
+
   // 重伤撤退：走最近安全的维修坞；没有就回母星维修圈，修好后归预备队。
   // 终局决战里没有修好再来的机会：不再撤退，已经在撤的也掉头归队。
-  if (!world.finale && !F.invader && ai.state !== 'retreat' && def.cls !== 'S' && u.hp < u.maxHp * 0.28 && time - u.lastHit < 2) {
+  if (!onTask && !world.finale && !F.invader && ai.state !== 'retreat' && def.cls !== 'S' && u.hp < u.maxHp * 0.28 && time - u.lastHit < 2) {
     ai.state = 'retreat';
     ai.repairAt = 0;
     joinSquad(u, F.reserve);
   }
   if (ai.state === 'retreat') {
-    if (world.finale || u.hp > u.maxHp * 0.75) {
+    if (onTask || world.finale || u.hp > u.maxHp * 0.75) {
       ai.state = 'idle';
       ai.repairNode = null;
       // 这一拍编队还没来得及给返回的船重排队形。
@@ -434,16 +484,20 @@ export function ship(world, u, F) {
   }
 
   if ((tick + u.id * 7) % 15 === 0 || (ai.focus && (!ai.focus.alive || !foe(world, ai.focus.f, u.f)))) findFocus(world, u);
+  // 仍照常下达索敌偏好；任务航线不受接敌、回盾、护航或舰种行为改写。
+  if (onTask) {
+    ai.state = 'idle';
+    return followFormation(world, u, u.squad, ai.focus);
+  }
   let t = ai.focus;
   u.ctl.face = NaN;
 
-  const carrier = ai.hangarParent, escort = carrier && F.def.doctrine.hangarEscort;
-  if (carrier && !carrier.alive) ai.hangarParent = null; // 母舰失效后恢复原机动，释放旧引用。
+  const carrier = u.hangarParent, escort = carrier && F.def.doctrine.hangarEscort;
   const leashed = escort && carrier.alive;
   // 母舰脱战巡航时，护翼也要能追上，不能按原护卫慢速被越甩越远。
-  const followSpeed = leashed ? Math.hypot(carrier.vx, carrier.vy) * escort.followSpeed : 0;
+  const followSpeed = leashed ? hypot(carrier.vx, carrier.vy) * escort.followSpeed : 0;
   if (leashed) {
-    const dc = Math.hypot(carrier.x - u.x, carrier.y - u.y);
+    const dc = hypot(carrier.x - u.x, carrier.y - u.y);
     // 离母舰太远先归队，回到缓冲带以内才放开；返航期间武器仍可自主开火。
     if (ai.recall ? dc > escort.rejoinRadius : dc > escort.returnRadius) {
       ai.recall = true;
@@ -452,7 +506,7 @@ export function ship(world, u, F) {
     }
     ai.recall = false;
     // 目标在拴绳范围外够不着：不去追，留在母舰身边
-    if (t && Math.hypot(t.x - carrier.x, t.y - carrier.y) - t.radius > escort.leash + def.prefRange) t = null;
+    if (t && hypot(t.x - carrier.x, t.y - carrier.y) - t.radius > escort.leash + def.prefRange) t = null;
   }
   const sq = u.squad;
   const goal = sq?.order.type === 'attack' ? sq.order.unit : null;
@@ -460,24 +514,24 @@ export function ship(world, u, F) {
   if (t && goal?.isHome && goal.alive && t !== goal && time >= end.siegeFrom) {
     let reach = 0;
     for (const m of u.mounts) if (m.w.targets.includes(t.cls)) reach = Math.max(reach, m.w.range);
-    if (Math.hypot(t.x - u.x, t.y - u.y) - t.radius > Math.max(end.closeThreat, Math.min(def.prefRange, reach) * end.marchRange)) {
+    if (hypot(t.x - u.x, t.y - u.y) - t.radius > Math.max(end.closeThreat, Math.min(def.prefRange, reach) * end.marchRange)) {
       // 按当前目标真正可用的武器判断，不让主炮不能打的小艇把战列舰拴在千米外空转。
       t = null;
     }
   }
   if (sq?.captureScout === u) {
     const nd = sq.order.node, oc = world.cfg.ai.objectives;
-    const nearest = t ? Math.hypot(t.x - u.x, t.y - u.y) - t.radius : Infinity;
+    const nearest = t ? hypot(t.x - u.x, t.y - u.y) - t.radius : Infinity;
     // 护航舰可以远射，但需要一艘短射程舰吃进占领圈；贴脸有敌就先接战。
     if (nd.owner !== u.f && nearest > oc.screenDanger &&
-        Math.hypot(nd.x - sq.cx, nd.y - sq.cy) < oc.escortRadius) {
+        hypot(nd.x - sq.cx, nd.y - sq.cy) < oc.escortRadius) {
       u.ctl.x = nd.x; u.ctl.y = nd.y; u.ctl.speed = def.speed;
       return;
     }
   }
 
   if (t) {
-    const d = Math.hypot(t.x - u.x, t.y - u.y) - t.radius;
+    const d = hypot(t.x - u.x, t.y - u.y) - t.radius;
     // 护盾舰：盾打空了先拉开回盾，回到六成再压上去
     if (def.shieldRetreat) {
       const st = F.def.doctrine.shieldTactics;
@@ -500,7 +554,7 @@ export function ship(world, u, F) {
           }
         }
         if (ai.state === 'recover') {
-          const dx = u.x - t.x, dy = u.y - t.y, len = Math.hypot(dx, dy) || 1;
+          const dx = u.x - t.x, dy = u.y - t.y, len = hypot(dx, dy) || 1;
           let ex = u.x + (dx / len) * 600, ey = u.y + (dy / len) * 600;
           if (sq && sq.members.length > 2) {
             const sx = sq.cx - t.x, sy = sq.cy - t.y;
@@ -533,10 +587,5 @@ export function ship(world, u, F) {
     return;
   }
   if (!sq) { u.ctl.x = F.rally.x; u.ctl.y = F.rally.y; u.ctl.speed = def.speed; return; }
-  formationSlot(sq, ai.formationIndex, world.cfg.ai.formation, S);
-  u.ctl.x = S.x; u.ctl.y = S.y;
-  const off = Math.hypot(S.x - u.x, S.y - u.y);
-  const cruise = cruiseFactor(world, u);
-  u.ctl.speed = off > 140 ? def.speed * cruise : Math.min(def.speed * cruise, sq.speed * cruise * 1.05 + 4);
-  u.ctl.face = sq.heading;
+  followFormation(world, u, sq, null);
 }

@@ -3,6 +3,7 @@ import { place } from '../mapgen.js';
 import { facilitySlotPos } from '../entities.js';
 import { superweaponPos } from './superweapon.js';
 import { driftRock } from './asteroids.js';
+import { cos, sin } from '../math.js';
 
 // 固定建筑被轨道带着走时也记下速度，这样炮弹的提前量照样算得准
 function pin(u, x, y, dt) {
@@ -23,8 +24,8 @@ export function orbits(world) {
     if (F.invader) continue;   // 入侵者没有母星
     const h = F.body, a = h.orbit.a;
     F.homeAng = a;
-    F.rally.x = h.x - Math.cos(a) * md.backyardDist;
-    F.rally.y = h.y - Math.sin(a) * md.backyardDist;
+    F.rally.x = h.x - cos(a) * md.backyardDist;
+    F.rally.y = h.y - sin(a) * md.backyardDist;
     if (!F.alive) continue;
     pin(F.home, h.x, h.y, dt);
     F.home.rot = a + Math.PI;

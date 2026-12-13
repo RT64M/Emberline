@@ -2,6 +2,7 @@
 // 轨道有两种：母星外圈，或己方节点外圈。飞往节点的路更长，途中没有锚定、也没有护航，可能被敌人拦截击毁。
 // 建不建、建哪一级、送去哪里由势力层 AI 决定（默认 AI 在 ai/brains/default/economy.js 的 fortify），这里只管部署、飞行与锚定。
 import { createUnit } from '../entities.js';
+import { cos, hypot, sin } from '../math.js';
 
 const TAU = Math.PI * 2;
 
@@ -10,8 +11,8 @@ export function platformSlotPos(world, F, node, k, out) {
   const pc = world.cfg.platforms;
   const c = node || F.body, r = node ? pc.nodeOrbit : pc.orbit, n = node ? pc.nodeSlots : pc.slots;
   const a = (node ? 0 : F.homeAng) + (k / n) * TAU + world.time * pc.spin * (node ? 3 : 1);   // 节点轨道小，转得快些才看得出在转
-  out.x = c.x + Math.cos(a) * r;
-  out.y = c.y + Math.sin(a) * r;
+  out.x = c.x + cos(a) * r;
+  out.y = c.y + sin(a) * r;
   out.a = a;
   return out;
 }
@@ -59,7 +60,7 @@ export function platforms(world) {
         u.x = P.x;
         u.y = P.y;
         u.rot = P.a;
-      } else if (Math.hypot(P.x - u.x, P.y - u.y) < pc.arrive) {
+      } else if (hypot(P.x - u.x, P.y - u.y) < pc.arrive) {
         u.plat.anchored = true;
         u.mobile = false;   // 锚定后退出移动系统
         world.events.push({ t: 'facilityDone', u });

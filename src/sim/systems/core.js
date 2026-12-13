@@ -3,6 +3,7 @@
 // 终局决战期间照常有效，是决战之外的另一条胜利途径。
 import { foe } from '../relations.js';
 import { endMatch } from './victory.js';
+import { hypot } from '../math.js';
 
 export function setup(world) {
   world.core = {
@@ -26,7 +27,7 @@ export function step(world) {
   C.zone.fill(0);
   const present = [];
   for (const u of world.grid.query(C.x, C.y, C.r, world.scratch)) {
-    if (!u.alive || u.isStructure || !u.mobile || Math.hypot(u.x - C.x, u.y - C.y) > C.r) continue;
+    if (!u.alive || u.isStructure || !u.mobile || hypot(u.x - C.x, u.y - C.y) > C.r) continue;
     const F = world.factions[u.f];
     if (!F.alive || F.invader) continue;
     if (!present.includes(u.f)) present.push(u.f);

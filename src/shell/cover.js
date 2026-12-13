@@ -1,9 +1,9 @@
 // 封面画：一片近乎全黑的空间里，一颗将要坍缩的恒星只露出一道烧亮的弧——「烬线」。除此之外什么都不画。
 // 画面参数集中在这里
 const LOOK = {
-  stars: 70,
+  stars: 215,
   top: 0.64,          // 弧线最高点在屏幕高度的位置
-  embers: 14,
+  embers: 32,
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -62,6 +62,22 @@ export function createCover(canvas) {
     ctx.save();
     ctx.translate(cx, top); ctx.scale(2.1, 1); ctx.translate(-cx, -top);
     ctx.fillStyle = g; ctx.fillRect(cx - gr, top - gr, gr * 2, gr * 2);
+    ctx.restore();
+    // 日珥从切线升起，沿成束的弧线折回恒星边缘。
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<11;i++){
+      const f=(i+.5)/11,dx=(f-.5)*w*.73, x=cx+dx, y=cy-Math.sqrt(R*R-dx*dx);
+      const phase=t*.19+i*3.1, size=gr*(.02+.053*(.5+.5*Math.sin(phase)))*(1+heat);
+      for(let j=0;j<7;j++){
+        const s=size*(.72+.05*j),a=Math.sin(phase+j*.31);
+        ctx.strokeStyle='rgba(255,123,54,'+(.033+.039*(1+a))+')';
+        ctx.lineWidth=j%3?.8:2.1;
+        ctx.beginPath();ctx.moveTo(x-s*.69,y+2);
+        ctx.bezierCurveTo(x-s*.17,y-s*1.12,x+s*(.82+a*.31),y-s*.84,x+s*.47,y+s*.2);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
     // 星体：纯黑，盖掉光团的下半边
     ctx.fillStyle = '#020204';

@@ -3,7 +3,7 @@
 // 关掉（enabled = false）时，对局与没有这个系统时逐 tick 一致。
 // 小行星：{ x, y, r, seed, orbit, hp, maxHp, hitAt?, born?, drift?: { vx, vy } }
 //   born 是碎块诞生的时刻（原生的石头没有），drift 是碎块还在飞散时的速度，停下后清掉。
-import { TAU } from '../math.js';
+import { TAU, atan2, cos, exp, hypot, sin } from '../math.js';
 
 // 由种子派生的 [0, 1) 小数；k 区分同一颗石头的不同用途
 function hash01(seed, k) {
@@ -34,8 +34,8 @@ export function blastRocks(world, x, y, blast, dmg, f, skip) {
   if (!world.cfg.asteroid.enabled) return;
   for (const a of world.agrid.query(x, y, blast + 180, world.scratch2)) {
     if (a.dead || a === skip) continue;
-    const d = Math.hypot(a.x - x, a.y - y) - a.r;
-    if (d < blast) hitRock(world, a, dmg * 0.5 * (1 - Math.max(0, d) / blast), Math.atan2(a.y - y, a.x - x), f);
+    const d = hypot(a.x - x, a.y - y) - a.r;
+    if (d < blast) hitRock(world, a, dmg * 0.5 * (1 - Math.max(0, d) / blast), atan2(a.y - y, a.x - x), f);
   }
 }
 
@@ -51,14 +51,14 @@ function shatter(world, a, ang, f) {
       if (r < ac.minPiece) continue;
       const th = base + (i + 0.6 * (hash01(a.seed, 10 + i) - 0.5)) * TAU / n;
       const off = (a.r - r) * 0.7;
-      const x = a.x + Math.cos(th) * off, y = a.y + Math.sin(th) * off;
+      const x = a.x + cos(th) * off, y = a.y + sin(th) * off;
       const sp = ac.drift * (0.7 + 0.6 * hash01(a.seed, 20 + i));
       const dx = x - o.parent.x, dy = y - o.parent.y;
       kids.push({
         r, seed: Math.floor(hash01(a.seed, 30 + i) * 1e6),
-        orbit: { parent: o.parent, r: Math.hypot(dx, dy), a: Math.atan2(dy, dx), w: o.w },
+        orbit: { parent: o.parent, r: hypot(dx, dy), a: atan2(dy, dx), w: o.w },
         x, y, px: x, py: y, hp: toughness(ac, r), maxHp: toughness(ac, r), born: world.time,
-        drift: { vx: Math.cos(th) * sp + Math.cos(ang) * sp * ac.carry, vy: Math.sin(th) * sp + Math.sin(ang) * sp * ac.carry },
+        drift: { vx: cos(th) * sp + cos(ang) * sp * ac.carry, vy: sin(th) * sp + sin(ang) * sp * ac.carry },
       });
     }
   }
@@ -81,9 +81,9 @@ export function driftRock(b, dt, decay) {
   b.x += d.vx * dt;
   b.y += d.vy * dt;
   const dx = b.x - o.parent.x, dy = b.y - o.parent.y;
-  o.r = Math.hypot(dx, dy);
-  o.a = Math.atan2(dy, dx);
-  const k = Math.exp(-dt / decay);
+  o.r = hypot(dx, dy);
+  o.a = atan2(dy, dx);
+  const k = exp(-dt / decay);
   d.vx *= k;
   d.vy *= k;
   if (d.vx * d.vx + d.vy * d.vy < 4) b.drift = null;

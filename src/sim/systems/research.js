@@ -23,28 +23,42 @@ function level(F) {
   return n === TIERS.length && F.tech.known.superweapon ? n + 1 : n;
 }
 
+// 指挥模式在暂停的开局就要显示科研项目，允许从存款补足经费。
+export function prepareResearch(F) {
+  const id = next(F);
+  if (!id) return;
+  const [cost, time] = F.def.research[id];
+  const ships = id === 'superweapon' ? [SUPERWEAPONS[F.def.superweapon].name] : F.def.roster.filter(([h]) => UNIT_DEFS[h].tier === id).map(([h]) => UNIT_DEFS[h].name);
+  F.tech.current = { id, ships, cost, time, fund: 0, t: 0, started: false };
+}
+
+export function fundResearch(world, F, amount, topUp = false) {
+  const c = F.tech.current;
+  if (!c || c.started || !Number.isFinite(amount) || amount <= 0) return;
+  const room = c.cost - c.fund;
+  const take = Math.min(F.credits, amount, world.player === F ? room : Infinity);
+  F.credits -= take;
+  c.fund = take === room ? c.cost : c.fund + take;
+  if (c.fund >= c.cost) {
+    c.started = true;
+    // 玩家持续划拨的部分已经扣过；手动补款只提示刚补的差额。
+    if (topUp || world.player !== F) {
+      world.events.push({ t: 'spend', f: F.idx, amount: topUp ? take : c.cost, what: { tech: c.id } });
+    }
+  }
+}
+
 export function research(world) {
   const dt = world.dt;
-  if (world.finale) return;   // 终局决战：研发停摆
+  if (world.finale) return;
   for (const F of world.factions) {
     if (!F.alive) continue;
     const T = F.tech;
-    if (!T.current) {
-      const id = next(F);
-      if (!id) continue;
-      const [cost, time] = F.def.research[id];
-      const ships = id === 'superweapon' ? [SUPERWEAPONS[F.def.superweapon].name] : F.def.roster.filter(([h]) => UNIT_DEFS[h].tier === id).map(([h]) => UNIT_DEFS[h].name);
-      T.current = { id, ships, cost, time, fund: 0, t: 0, started: false };
-    }
+    if (!T.current) prepareResearch(F);
     const c = T.current;
+    if (!c) continue;
     if (!c.started) {
-      const take = Math.min(F.credits, F.income * F.ai.techShare * dt);   // 比例由 AI 自己定
-      F.credits -= take;
-      c.fund += take;
-      if (c.fund >= c.cost) {
-        c.started = true;
-        world.events.push({ t: 'spend', f: F.idx, amount: c.cost, what: { tech: c.id } });
-      }
+      fundResearch(world, F, F.income * T.share * dt);   // 比例由席位自己定
     } else {
       c.t += dt;
       if (c.t >= c.time) {

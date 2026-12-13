@@ -1,9 +1,10 @@
 // 设施注册表：母星与生产设施。它们和舰船一样是战场上的单位（cls 为 X）。
 // prod.slots：船台，坐标以设施半径为 1；prod.rate：建造速度倍率。
 // cost / build：重建或扩建的造价与工期。speed > 0 的设施会移动（工厂舰）。
+import { cos, sin } from '../sim/detmath.js';   // 炮位环要和模拟算出同样的末位，见 sim/detmath.js
 const PI = Math.PI;
 const m = (w, x = 0, y = 0, base = 0, arc = PI) => ({ w, x, y, base, arc });
-const ring = (w, n, r) => Array.from({ length: n }, (_, i) => m(w, Math.cos(i / n * 2 * PI) * r, Math.sin(i / n * 2 * PI) * r));
+const ring = (w, n, r) => Array.from({ length: n }, (_, i) => m(w, cos(i / n * 2 * PI) * r, sin(i / n * 2 * PI) * r));
 
 const home = (name, mounts) => ({
   name, cls: 'X', isHome: true, hp: 48000, armor: 11, shield: 3000, shieldRegen: 0.03, speed: 0, turn: 0, radius: 120,
@@ -109,5 +110,26 @@ export const FACILITIES = {
     name: { zh: '中央星港', en: 'Central Starport' }, cls: 'X', nodeStructure: true, build: 16, hp: 3600, armor: 8, speed: 0, turn: 0, radius: 60, shape: 'yard',
     prod: { rate: 1.15, slots: [{ x: 0, y: -0.4 }, { x: 0, y: 0.4 }] },
     mounts: [m('flak', 0.8, 0), m('flak', -0.8, 0)],
+  },
+
+  // ── 入侵者「深渊军团」的建筑（外敌入侵，见 data/endgames.js 与 sim/systems/invasion.js）：黑洞散去后出现在裂隙中心 ──
+  // 不公转、不重建；field 是向外扩散的力场（sim/systems/fields.js），score 是击毁它的得分（按伤害比例分摊）
+  void_gate: {
+    name: { zh: '深渊巢门', en: 'Abyss Gate' }, cls: 'X', hp: 26000, armor: 12, speed: 0, turn: 0, radius: 110, shape: 'abyss_gate', score: 40,
+    field: { radius: 1100, hp: 9000, regen: 0.025, delay: 6, restore: 0.35 },
+    hangar: { hull: 'void_mite', cap: 14, interval: 2.2 },
+    mounts: [...ring('arc_pd', 5, 0.7), ...ring('chain_arc', 4, 0.88)],
+  },
+  void_forge: {
+    name: { zh: '魔铸船坞', en: 'Hellforge' }, cls: 'X', hp: 9000, armor: 10, speed: 0, turn: 0, radius: 70, shape: 'abyss_forge', score: 15,
+    field: { radius: 520, hp: 2600, regen: 0.04, delay: 5, restore: 0.4 },
+    prod: { rate: 1, slots: [{ x: 0.6, y: 0 }, { x: -0.3, y: 0.5 }, { x: -0.3, y: -0.5 }] },
+    mounts: [m('arc_pd', 0, 0.75), m('arc_pd', 0, -0.75), m('chain_arc', 0.75, 0), m('chain_arc', -0.75, 0)],
+  },
+  void_outpost: {
+    name: { zh: '裂隙前哨', en: 'Rift Outpost' }, cls: 'X', hp: 8000, armor: 10, speed: 0, turn: 0, radius: 60, shape: 'abyss_outpost', score: 15,
+    field: { radius: 600, hp: 3000, regen: 0.04, delay: 5, restore: 0.4 },
+    hangar: { hull: 'void_mite', cap: 6, interval: 3 },
+    mounts: [...ring('arc_pd', 3, 0.6), m('chain_arc', 0.8, 0), m('chain_arc', -0.8, 0)],
   },
 };

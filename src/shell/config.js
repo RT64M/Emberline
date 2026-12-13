@@ -2,13 +2,16 @@
 // 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / mode / endgame / data / ai），这里只负责生成，不负责解析。
 // 另有两个不算对局参数的：lang（界面语言，i18n/lang.js 解析）与 render=canvas（强制用 Canvas 2D 绘图，app/main.js 解析）。
 // 单独带它们仍然先进封面；改写地址时原样带上（见 carried）。
-import { FACTIONS, MAPS } from '../data/index.js';
+import { FACTIONS, MAPS, SIDES, SPEEDS, validSpeed } from '../data/index.js';
 import { FORCED } from '../i18n/lang.js';
 
-export const SIDES = { min: 2, max: 6 };          // 一局的势力数量
-export const SPEEDS = [0.5, 1, 2, 4, 8];          // 与 main.js 的 app.speeds 一致
+export { SIDES, SPEEDS };
+// 统一控制星港菜单与直达链接，关闭时旧链接按正常启动规则处理。
+export const ATLAS_ENABLED = false;
+// 只向编排开放内置难度，旧链接和旧存档始终默认为中档。
+export const LEVELS = ['basic','default','expert','ultra'];
 export const MODES = ['standard', 'endless'];     // 标准：终局决战决出胜负；无间断：没有决战、没有出局（mode=endless）
-const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'mode', 'endgame', 'data', 'ai'];
+const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'mode', 'endgame', 'data', 'ai', 'player'];
 const STORE_KEY = 'emberline.menu';
 
 export const factionIds = () => Object.keys(FACTIONS);
@@ -17,7 +20,7 @@ export const mapIds = () => Object.keys(MAPS);
 export function defaultConfig() {
   const counts = {};
   factionIds().forEach((id, i) => { counts[id] = i < 4 ? 1 : 0; });
-  return { counts, seed: '', speed: 1, map: mapIds()[0], mode: MODES[0] };
+  return { counts, seed: '', speed: 1, map: mapIds()[0], mode: MODES[0], player: 0, level: 'default', setupConfirmed: false };
 }
 
 // 把任何来源的配置（比如旧版本存下来的）收拾成当前数据表认得的样子
@@ -31,10 +34,14 @@ export function sanitize(raw) {
     total += n;
   }
   if (total < SIDES.min) cfg.counts = defaultConfig().counts;
+  // 旧存档仍带入原有设置，但不会跳过第一次编排；无效阵容也必须重新确认。
+  cfg.setupConfirmed = raw.setupConfirmed === true && total >= SIDES.min;
   if (/^\d{1,10}$/.test(String(raw.seed || ''))) cfg.seed = String(raw.seed);
-  if (SPEEDS.includes(Number(raw.speed))) cfg.speed = Number(raw.speed);
+  cfg.speed = validSpeed(raw.speed);
+  if (LEVELS.includes(raw.level)) cfg.level = raw.level;
   if (MAPS[raw.map]) cfg.map = raw.map;
   if (MODES.includes(raw.mode)) cfg.mode = raw.mode;
+  if (Number.isInteger(raw.player) && raw.player > 0 && raw.player <= totalSides(cfg)) cfg.player = raw.player;
   return cfg;
 }
 
@@ -74,9 +81,11 @@ function carried() {
 export function toQuery(cfg) {
   const q = new URLSearchParams();
   q.set('factions', lineup(cfg).join(','));
+  if (LEVELS.includes(cfg.level) && cfg.level !== 'default') q.set('ai', cfg.level);
   if (cfg.seed) q.set('seed', cfg.seed);
   if (cfg.speed !== 1) q.set('speed', cfg.speed);
   if (cfg.map !== mapIds()[0]) q.set('map', cfg.map);
+  if (cfg.player > 0 && cfg.player <= totalSides(cfg)) q.set('player', cfg.player);
   if (cfg.mode !== MODES[0]) q.set('mode', cfg.mode);
   for (const [k, v] of carried()) q.set(k, v);
   return q.toString();
@@ -94,7 +103,7 @@ export function hasMatchParams(search) {
 export function loadConfig() {
   try { return sanitize(JSON.parse(localStorage.getItem(STORE_KEY))); } catch (e) { return defaultConfig(); }
 }
-// 种子不记：记住的话每次打开都是同一场
+// 只有菜单确认开战才记录编排完成。种子不记，避免每次打开都是同一场。
 export function saveConfig(cfg) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...cfg, seed: '' })); } catch (e) { /* 存不了不影响开战 */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...cfg, seed: '', setupConfirmed: true })); } catch (e) { /* 存不了不影响开战 */ }
 }

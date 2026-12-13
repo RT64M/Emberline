@@ -1,12 +1,12 @@
 // 地图生成。按种子算出母星、节点、小行星的初始位置与公转轨道；势力数 n 是参数。
 // 所有天体都是「轨道体」：orbit = { parent, r, a, w }，位置 = 父体位置 + 半径 r、角度 a，a 每秒走 w 弧度。
 // 每一家拿到的轨道完全相同（只差一个旋转角），所以不管怎么转，各家的处境始终对称。
-import { TAU } from './math.js';
+import { TAU, cos, hypot, sin } from './math.js';
 
 export function place(b) {
   const o = b.orbit;
-  b.x = o.parent.x + Math.cos(o.a) * o.r;
-  b.y = o.parent.y + Math.sin(o.a) * o.r;
+  b.x = o.parent.x + cos(o.a) * o.r;
+  b.y = o.parent.y + sin(o.a) * o.r;
   return b;
 }
 const body = (parent, r, a, w, extra) => { const b = place({ ...extra, orbit: { parent, r, a, w } }); b.px = b.x; b.py = b.y; return b; };
@@ -23,9 +23,9 @@ export const GENERATORS = {
     // ── 先定排布，再由最小间距 D 推出各层半径 ──
     const D = (ob.nodeGapBySides?.[n] ?? ob.nodeGap) * 2 * captureRadius;
     // k 个成员等角度排在圆上、相邻两个正好相距 D 时的圆半径；也是一个多星系统向外占的范围
-    const extent = (k) => (k > 1 ? D / (2 * Math.sin(Math.PI / k)) : 0);
+    const extent = (k) => (k > 1 ? D / (2 * sin(Math.PI / k)) : 0);
     // 一圈上等角度放 count 个星系、相邻两个的成员之间至少隔 D，所需的最小半径
-    const fit = (count, ext) => (count > 1 ? (D + 2 * ext) / (2 * Math.sin(Math.PI / count)) : 0);
+    const fit = (count, ext) => (count > 1 ? (D + 2 * ext) / (2 * sin(Math.PI / count)) : 0);
 
     const centerSpec = pick(ob.center);
     const types = shuffle(def.sector);
@@ -53,7 +53,7 @@ export const GENERATORS = {
       const a = rot + (i / n) * TAU;
       const h = body(center, R, a, v / R, { ang: a });
       // 集结点始终在母星朝向中心的一侧，由 orbits 系统跟着母星更新
-      h.rally = { x: h.x - Math.cos(a) * def.backyardDist, y: h.y - Math.sin(a) * def.backyardDist };
+      h.rally = { x: h.x - cos(a) * def.backyardDist, y: h.y - sin(a) * def.backyardDist };
       homes.push(h);
     }
 
@@ -104,12 +104,12 @@ export const GENERATORS = {
     const want = def.asteroids + def.asteroidsPerFaction * n;
     for (let tries = 0; asteroids.length < want && tries < want * 30; tries++) {
       const a = rng.range(0, TAU), d = Math.sqrt(rng.next()) * (half - 250);
-      const x = center.x + Math.cos(a) * d, y = center.y + Math.sin(a) * d;
+      const x = center.x + cos(a) * d, y = center.y + sin(a) * d;
       const r = rng.range(def.asteroidRadius[0], def.asteroidRadius[1]);
       let ok = true;
-      for (const h of homes) if (Math.hypot(h.x - x, h.y - y) < ob.moon.r + 160 + r) ok = false;
-      for (const nd of nodes) if (Math.hypot(nd.x - x, nd.y - y) < 430 + r) ok = false;
-      for (const o of asteroids) if (Math.hypot(o.x - x, o.y - y) < o.r + r + 60) ok = false;
+      for (const h of homes) if (hypot(h.x - x, h.y - y) < ob.moon.r + 160 + r) ok = false;
+      for (const nd of nodes) if (hypot(nd.x - x, nd.y - y) < 430 + r) ok = false;
+      for (const o of asteroids) if (hypot(o.x - x, o.y - y) < o.r + r + 60) ok = false;
       if (ok) asteroids.push(body(center, d, a, v / R, { r, seed: rng.int(1e6) }));
     }
     return { size: half * 2, cx: center.x, cy: center.y, homes, nodes, asteroids, pivots };

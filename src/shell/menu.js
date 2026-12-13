@@ -1,8 +1,8 @@
 // 菜单：主菜单（Begin / Arrange / Guide）与两张安静的清单页。只管界面与配置对象，开战交给调用方。
-import { FACTIONS, MAPS } from '../data/index.js';
+import { FACTIONS, MAPS, DUPLICATE_MARKS } from '../data/index.js';
 import { tr } from '../i18n/lang.js';
 import { S } from './text.js';
-import { SIDES, SPEEDS, MODES, PRESETS, factionIds, mapIds, totalSides, randomSeed } from './config.js';
+import { ATLAS_ENABLED, SIDES, SPEEDS, LEVELS, MODES, PRESETS, lineup, factionIds, mapIds, totalSides, randomSeed } from './config.js';
 
 const REPO_URL = 'https://github.com/RT64M/Emberline';
 const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;   // 触屏设备：指南里讲手势，不讲键盘
@@ -31,8 +31,16 @@ export function createMenu(root, cfg, { onStart }) {
   const mark = el('h1', 'sh-mark', S.wordmark);
   const nav = el('nav', 'sh-nav');
   const item = (text, act) => { const b = el('button', 'sh-link', text); b.onclick = act; nav.append(b); return b; };
-  const iStart = item(S.nav.start, () => go());
+  const iStart = item(S.nav.start, () => {
+    if (cfg.setupConfirmed && ready()) go();
+    else show('setup');
+  });
   item(S.nav.setup, () => show('setup'));
+  if (ATLAS_ENABLED) item(S.nav.atlas, () => {
+    const q=new URLSearchParams(location.search);
+    q.set('atlas','1');
+    location.href=location.pathname+'?'+q;
+  });
   item(S.nav.guide, () => show('guide'));
   const sides = el('div', 'sh-sides');
   home.append(mark, nav, sides);
@@ -42,6 +50,10 @@ export function createMenu(root, cfg, { onStart }) {
   setup.innerHTML = `<header><h2>${S.setup.title}</h2><div class="sh-presets"></div></header>
     <div class="sh-facs"></div>
     <div class="sh-count"></div>
+    <div class="sh-row"><label id="sh-seat-label">${S.setup.seat}</label><div class="sh-opts sh-seats" role="group" aria-labelledby="sh-seat-label"></div></div>
+    <div class="sh-row sh-difficulty"><label id="sh-level-label">${S.setup.strength}</label>
+      <div class="sh-opts sh-levels" role="group" aria-labelledby="sh-level-label"></div>
+    </div>
     <div class="sh-row sh-maprow"><label>${S.setup.map}</label><div class="sh-opts sh-maps"></div></div>
     <div class="sh-row"><label for="sh-seed">${S.setup.seed}</label><div class="sh-seedbox"><input id="sh-seed" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${S.setup.seedHint}"><button class="sh-link sh-dice">${S.setup.dice}</button></div></div>
     <div class="sh-row"><label>${S.setup.speed}</label><div class="sh-opts sh-speeds"></div></div>
@@ -71,6 +83,8 @@ export function createMenu(root, cfg, { onStart }) {
     box.append(b);
     return { b, on: () => get() === v };
   });
+  const levelBtns = opts(q('.sh-levels'), LEVELS, id => S.setup.levels[id], () => cfg.level, id => { cfg.level = id; });
+  levelBtns.forEach(({b}, i) => { b.title = S.setup.levelHint[LEVELS[i]]; });
   const speedBtns = opts(q('.sh-speeds'), SPEEDS, (v) => v + '×', () => cfg.speed, (v) => { cfg.speed = v; });
   const modeBtns = opts(q('.sh-modes'), MODES, (m) => S.setup.modes[m], () => cfg.mode, (m) => { cfg.mode = m; });
   modeBtns.forEach((s, i) => { s.b.title = S.setup.modeHint[MODES[i]]; });
@@ -97,7 +111,29 @@ export function createMenu(root, cfg, { onStart }) {
   let screen = 'home';
   const ready = () => totalSides(cfg) >= SIDES.min;
 
+  let lastLineup = null, seats = [], keys = [], seatName = '', playerKey = null;
   function sync() {
+    const ids = lineup(cfg);
+    if (lastLineup !== ids.join(',')) {
+      lastLineup = ids.join(',');
+      const box = q('.sh-seats'), seen = {};
+      box.replaceChildren();
+      keys = [];
+      const names = [S.setup.watch, ...ids.map(id => {
+        const i = seen[id] || 0;
+        seen[id] = i + 1;
+        keys.push(id + '-' + i);
+        return facLabel(id) + (cfg.counts[id] > 1 ? ' ' + DUPLICATE_MARKS[i] : '');
+      })];
+      seats = opts(box, names.map((_, i) => i), i => names[i], () => cfg.player, i => { cfg.player = i; });
+      // 增减同阵营副本时，第一席会更名，仍以稳定的席位键追踪。
+      if (cfg.player && playerKey) cfg.player = keys.indexOf(playerKey) + 1;
+      if (cfg.player > ids.length) cfg.player = 0;
+    }
+    for (const option of [...seats, ...levelBtns]) option.b.setAttribute('aria-pressed', option.on());
+    seatName = seats[cfg.player].b.textContent;
+    playerKey = keys[cfg.player - 1];
+
     const total = totalSides(cfg), full = total >= SIDES.max;
     for (const r of facRows) {
       const n = cfg.counts[r.id];
@@ -108,23 +144,27 @@ export function createMenu(root, cfg, { onStart }) {
     }
     q('.sh-count').textContent = ready() ? S.setup.sides(total, SIDES.max) : S.setup.needMore(SIDES.min);
     q('.sh-count').classList.toggle('warn', !ready());
-    for (const s of [...speedBtns, ...modeBtns, ...mapBtns]) s.b.classList.toggle('on', s.on());
+    for (const s of [...speedBtns, ...modeBtns, ...mapBtns, ...levelBtns, ...seats]) s.b.classList.toggle('on', s.on());
     if (seed.value !== cfg.seed) seed.value = cfg.seed;
-    bGo.disabled = iStart.disabled = !ready();
-    sides.textContent = ready() ? lineupText(cfg) : S.setup.needMore(SIDES.min);
+    bGo.disabled = !ready();
+    bGo.textContent = cfg.player ? S.setup.play + S.sep + seatName : S.setup.go;
+    sides.textContent = ready() ? (cfg.player ? S.setup.play + S.sep + seatName : lineupText(cfg)) : S.setup.needMore(SIDES.min);
   }
 
   function show(name) {
     screen = name;
+    home.inert = name !== 'home';
     setup.classList.toggle('hidden', name !== 'setup');
     guide.classList.toggle('hidden', name !== 'guide');
     root.dataset.screen = name;
-    (name === 'setup' ? bGo : name === 'guide' ? guide.querySelector('.sh-back') : iStart).focus({ preventScroll: true });
+    (name === 'setup' ? seats[cfg.player].b : name === 'guide' ? guide.querySelector('.sh-back') : iStart).focus({ preventScroll: true });
   }
 
   function go() {
-    if (!ready()) return;
+    if (abort.signal.aborted || !ready()) return;
     abort.abort();
+    // 淡出时释放菜单键盘焦点，避免立即按空格被开战按钮截走。
+    document.activeElement?.blur?.();
     onStart(cfg);
   }
 

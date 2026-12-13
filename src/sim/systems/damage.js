@@ -1,6 +1,8 @@
 // 伤害结算与阵亡。防护三层：护盾 → 装甲（固定减伤）→ 船体。
 import { createUnit, joinSquad } from '../entities.js';
 import { foe } from '../relations.js';
+import { cos, sin } from '../math.js';
+import { fieldAbsorb } from './fields.js';
 
 export function applyDamage(world, t, dmg, w, attacker) {
   if (!t.alive || dmg <= 0 || (world.invasion?.phase === 'active' && attacker && !foe(world, attacker.f, t.f))) return;
@@ -22,6 +24,8 @@ export function applyDamage(world, t, dmg, w, attacker) {
   t.lastHit = world.time;
   const F = world.factions[t.f];
   let d = dmg, shielded = false;
+  if (t.fieldUntil > world.time) d = fieldAbsorb(world, t, d, w.shieldMul === undefined ? 1 : w.shieldMul, attacker);   // 力场（systems/fields.js）
+  if (d <= 0) { if (credit) t.taken[attacker.f] += before - (Math.max(0, t.hp) + t.shield); return; }
   if (t.shield > 0) {
     shielded = true;
     const mul = w.shieldMul === undefined ? 1 : w.shieldMul;
@@ -31,10 +35,12 @@ export function applyDamage(world, t, dmg, w, attacker) {
   }
   if (d > 0) {
     const red = Math.max(0, t.armor - (w.pierce || 0));
-    const hd = Math.max(d * world.cfg.damage.minHullFrac, d - red);
+    let hd = Math.max(d * world.cfg.damage.minHullFrac, d - red);
+    // 入侵先遣队只骚扰：打建筑最多打到 raider（血量比例）为止（systems/invasion.js）
+    if (attacker && attacker.raider && t.isStructure) hd = Math.max(0, Math.min(hd, t.hp - t.maxHp * attacker.raider));
     t.hp -= hd;
     if (attacker) world.factions[attacker.f].stats.dmg += hd;
-    if ((t.isHome || t.prod) && attacker) { F.ai.hurtBy = attacker.f; F.ai.hurtAt = world.time; }
+    if ((t.isHome || t.prod) && attacker) { F.hurtBy = attacker.f; F.hurtAt = world.time; }
   }
   if (credit) t.taken[attacker.f] += before - (Math.max(0, t.hp) + t.shield);
   if (dmg >= 20 || t.isStructure) world.events.push({ t: 'hit', x: t.x, y: t.y, d: dmg, f: t.f, sh: shielded && d <= 0, u: t });
@@ -67,7 +73,7 @@ function spill(world, u) {
   const sp = u.def.spill, sq = u.squad && !u.squad.dead ? u.squad : world.factions[u.f].reserve;
   for (let i = 0; i < sp.count; i++) {
     const a = u.rot + (i / sp.count) * Math.PI * 2;
-    const kid = createUnit(world, sp.hull, u.f, u.x + Math.cos(a) * u.radius * 0.6, u.y + Math.sin(a) * u.radius * 0.6, a);
+    const kid = createUnit(world, sp.hull, u.f, u.x + cos(a) * u.radius * 0.6, u.y + sin(a) * u.radius * 0.6, a);
     kid.value = 0;   // 与舰载机一样算作母舰的一部分，不计入战力与战损
     joinSquad(kid, sq);
   }

@@ -54,7 +54,7 @@ export function exile(world) {
     // 势力层在流亡期间停摆，所有编队直接由这里下令回防（母星遗址还在公转，所以每次都刷新位置）
     for (const sq of world.squads) {
       if (sq.f !== F.idx || sq.dead) continue;
-      sq.order = { type: 'defend', x: h.x, y: h.y, unit: null, node: null, sq: null, tf: X.by };
+      Object.assign(sq.order, { type: 'defend', x: h.x, y: h.y, unit: null, node: null, sq: null, tf: X.by });
       sq.recalled = false;
     }
     let own = 0, enemy = 0;

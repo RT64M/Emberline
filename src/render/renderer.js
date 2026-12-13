@@ -1,21 +1,26 @@
 // 画面绘制。只读世界状态；远景用图标、近景画舰体与炮塔。
 // 画法只写这一份，按 Canvas 2D 的接口调用；底下的绘图上下文可以是浏览器原生的 2D，也可以是 gl/ 里用 WebGL 实现的同一套接口（见 createRenderer）。
-import { UNIT_DEFS } from '../data/index.js';
+import { UNIT_DEFS, SUPERWEAPONS } from '../data/index.js';
 import { hullPath, SHIP_VIS, LIVERY } from './shapes.js';
 import { recordPath } from './path.js';
-import { MODELS, FX, ENGINES, nodeModel, turretOf, structureOf, asteroidModel, shadeModel } from './models/index.js';
+import { MODELS, FX, ENGINES, nodeModel, turretOf, structureOf, asteroidModel, cometModel, shadeModel } from './models/index.js';
 import { createVfx, BUILD } from './vfx.js';
-import { COMET, cometS, drawCometLane, drawCometGlow, drawCometFront } from './comet.js';
+import { drawRiftBase, drawRiftGlow, jagged } from './rifts.js';
+import { COMET, cometS, drawCometLane, drawCometGlow, drawCometFront, drawCometFlat } from './comet.js';
+import { METEOR, drawShowerLane, drawMeteorTrails } from './meteors.js';
 import { EMBER, drawRockScars } from './rocks.js';
 import { loadMeshPref, saveMeshPref } from './look.js';
 import { createGLContext2D } from './gl/context2d.js';
+import { orderColor, destination } from '../app/orders.js';
+import { aperture, breakApart, breakStation, breakShield, etch, stationLights } from './spectacle.js';
+import { createSky } from './sky.js';
 import { T } from '../ui/i18n.js';
 import { tr } from '../i18n/lang.js';
 
 const TAU = Math.PI * 2;
 const BG = '#04060c';
 // 3D 舰体：轮廓线的不透明度、舰体在屏幕上至少多大（像素半径）才画炮塔；画 3D 还是几何图形见 look.js
-const MESH_OUTLINE = 0.45;
+const MESH_OUTLINE = 0.29;
 const TURRET_MIN_PX = 11;
 const NODE_STATION_R = 46;   // 节点站的世界半径
 
@@ -37,15 +42,19 @@ function glow(color) {
   c.width = c.height = 64;
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, rgba(color, 1));
-  grad.addColorStop(0.25, rgba(color, 0.55));
-  grad.addColorStop(1, rgba(color, 0));
+  for(let i=0;i<=16;i++) {
+    const q=1-i/16;
+    grad.addColorStop(i/16,rgba(color,q*q*(.25+.75*q*q)));
+  }
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   c.glow = color;   // WebGL 后端认这个标记，直接按同一条渐变在着色器里算，不用贴图
   glowCache.set(color, c);
   return c;
 }
+
+// 陨石的石块造型：几种单位半径的形状，画的时候按陨石大小缩放（平面用 rockPath，3D 用 asteroidModel）
+const METEOR_ROCKS = Array.from({ length: METEOR.variants }, (_, i) => ({ seed: 4099 + i * 977, r: 1 }));
 
 function rockPath(a) {
   if (a.path) return a.path;
@@ -96,7 +105,7 @@ function pickContext(canvas, backend) {
 export function createRenderer(canvas, { backend = 'webgl' } = {}) {
   const ctx = pickContext(canvas, backend);
   let dpr = 1;
-  const stars = Array.from({ length: 420 }, () => ({ x: Math.random(), y: Math.random(), z: 0.15 + Math.random() * 0.85, s: Math.random() }));
+  const stars = Array.from({ length: 650 }, () => ({ x: Math.random(), y: Math.random(), z: 0.15 + Math.random() * 0.85, s: Math.random() }));
   const nebula = document.createElement('canvas');
   nebula.width = nebula.height = 512;
   {
@@ -129,25 +138,48 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
 
   function setWorld(world) {
     cometSeen = null;
-    palette = world.factions.map((F) => ({ style: F.def.facility.split('_')[0], color: F.color, fill: mix(F.color, 0.2), dim: mix(F.color, 0.5), soft: rgba(F.color, 0.35), faint: rgba(F.color, 0.12), haze: rgba(F.color, 0.055), glow: glow(F.color) }));
+    palette = world.factions.map((F) => ({ style: F.def.style || F.def.facility.split('_')[0], color: F.color, fill: mix(F.color, 0.2), dim: mix(F.color, 0.5), soft: rgba(F.color, 0.35), faint: rgba(F.color, 0.12), haze: rgba(F.color, 0.055), glow: glow(F.color) }));
   }
 
-  function background(cam, time) {
+  let sky = null;
+  function background(cam, time, clean, world) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     // 星云随镜头缓慢视差移动
-    const ox = -((cam.x * 0.012) % 200), oy = -((cam.y * 0.012) % 200);
-    ctx.drawImage(nebula, ox - 200, oy - 200, cam.vw + 600, cam.vh + 600);
+    const ox = -100 - 92 * Math.tanh((cam.x - cam.fitSize / 2) / 7000);
+    const oy = -100 - 92 * Math.tanh((cam.y - cam.fitSize / 2) / 7000);
+    if (clean || meshOn) {
+      sky ??= createSky();
+      const depth = cam.reducedMotion ? 1 : 1 + 0.038 * Math.log1p(5 * cam.zoom);
+      const w = (cam.vw + 320)*depth, h = (cam.vh + 320)*depth;
+      ctx.drawImage(sky, (cam.vw-w)/2 + ox + 100, (cam.vh-h)/2 + oy + 100, w, h);
+    } else ctx.drawImage(nebula, ox - 200, oy - 200, cam.vw + 600, cam.vh + 600);
+    // 正在入画的黑洞只对背景星点产生位移；单位坐标和鼠标拾取保持不变。
+    const lenses = meshOn && world?.invasion ? (world.wells || []).filter(g=>g.kind==='hole').map(g=>{
+      const life=Math.min(1,g.grow>0?(world.time-g.born)/g.grow:1,(g.until-world.time)/1.5);
+      return {x:cam.toScreenX(g.x)+(cam.sx||0),y:cam.toScreenY(g.y)+(cam.sy||0),r:g.horizon*cam.zoom*1.35*Math.max(0,life)};
+    }) : null;
     for (const s of stars) {
       const par = s.z * 0.06;
       let x = (s.x * cam.vw - cam.x * par) % cam.vw, y = (s.y * cam.vh - cam.y * par) % cam.vh;
       if (x < 0) x += cam.vw;
       if (y < 0) y += cam.vh;
+      if(lenses) for(const h of lenses){
+        const dx=x-h.x,dy=y-h.y,d2=dx*dx+dy*dy;
+        if(d2>=h.r*h.r*36 || d2<.001)continue;
+        const d=Math.sqrt(d2),k=(Math.sqrt(1+4*h.r*h.r/d2)-1)*.5*(1-d/(h.r*6))**2;
+        x+=dx*k;y+=dy*k;
+      }
       const tw = 0.55 + 0.45 * Math.sin(time * (0.6 + s.s) + s.s * 40);
       ctx.fillStyle = `rgba(200,215,255,${(0.25 + s.z * 0.6) * tw})`;
       const sz = s.z > 0.8 ? 1.6 : 1;
       ctx.fillRect(x, y, sz, sz);
+      if ((clean || meshOn) && s.z > 0.955) {
+        ctx.globalAlpha = 0.08 + 0.10 * tw;
+        ctx.drawImage(glow(s.s > 0.72 ? '#ffd59c' : '#9acaef'), x-6, y-6, 14, 14);
+        ctx.globalAlpha = 1;
+      }
     }
   }
 
@@ -194,7 +226,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     };
   }
 
-  function drawStructure(u, P, cam, world, ix, iy, time) {
+  function drawStructure(u, P, cam, world, ix, iy, time, clean) {
     const def = u.def, r = u.radius, z = cam.zoom;
     if (u.isHome) {
       const collapsing = world.burning;   // 决战拖久了母星开始自燃：边框闪红
@@ -225,6 +257,8 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       ctx.lineWidth = Math.max(2, 1.5 / z);
       ctx.stroke();
       ctx.globalAlpha = 1;
+      stationLights(ctx,ix,iy,r,1/z,P.color,time,'home',meshOn,world.factions[u.f].tech.level);
+      if (clean) return;
       // 设施轨道
       ctx.strokeStyle = P.faint;
       ctx.lineWidth = Math.max(1, 1 / z);
@@ -253,7 +287,14 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       if (ctx.globalAlpha > 0) ctx.stroke(path);
       ctx.restore();
       ctx.globalAlpha = 1;
+      if (!u.building && (u.prod || def.nodeStructure || def.platform)) stationLights(ctx,ix,iy,r,1/z,P.color,time,u.prod?'yard':'platform',meshOn);
       if (model && !u.building && r * z > TURRET_MIN_PX) drawTurrets3D(u, P, ix, iy);
+    }
+    // 几何图形画风：护盾是最初的一圈细线，随护盾值变亮（3D 画风的护盾泡在发光层）
+    if (!meshOn && u.maxShield > 0 && u.shield > 1) {
+      ctx.strokeStyle = `rgba(150,225,255,${0.12 + 0.3 * (u.shield / u.maxShield)})`;
+      ctx.lineWidth = Math.max(1.5, 1.2 / z);
+      ctx.beginPath(); ctx.arc(ix, iy, r * 1.18, 0, TAU); ctx.stroke();
     }
     // 船台上的在建舰：轮廓先出现，随进度逐渐填实
     if (u.prod && !u.building && z > 0.12) {
@@ -304,9 +345,36 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
   }
 
   // 终局机制的场上标记（data/endgames.js）：星核的占领圈与各家进度弧；另有常驻的 Lv6 武器充能标记（drawSuperweapons）
-  function drawEndgame(world, ctx, px, time) {
+  // 净屏下用光晕的颜色表示星核归属，交战时外圈转暖。主光压在舰体下方。
+  function drawCoreLight(C, color, px, time) {
+    const open = C.phase === 'open';
+    const hue = C.holder >= 0 ? palette[C.holder].color : C.holder === -2 ? '#f99578' : color;
+    const pulse = 1 + 0.075 * Math.sin(time * 2.4);
+    const r = Math.max(54 * pulse, 4 * px);
+    ctx.save();
+    ctx.translate(C.x, C.y);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = open ? 0.22 : 0.08;
+    ctx.drawImage(glow(hue), -C.r, -C.r, C.r * 2, C.r * 2);
+    ctx.globalAlpha = open ? 0.74 : 0.15;
+    ctx.drawImage(glow(color), -3*r, -3*r, 6*r, 6*r);
+    ctx.drawImage(glow('#e8fbff'), -r, -r, 2*r, 2*r);
+    ctx.globalAlpha = open ? 0.40 : 0.08;
+    ctx.drawImage(glow(color), -7*r, -0.15*r, 14*r, 0.30*r);
+    ctx.strokeStyle = hue;
+    ctx.lineWidth = Math.max(1.5 * px, 2);
+    for (let k = 0; k < 3; k++) {
+      const a = time * 0.38 + k * TAU / 3;
+      ctx.beginPath(); ctx.arc(0, 0, 120, a, a + 1.4); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawEndgame(world, ctx, px, time, clean) {
     const C = world.core;
-    if (C && (C.phase === 'open' || C.warned)) {
+    if (clean && C && (C.phase === 'open' || C.warned)) {
+      drawCoreLight(C, world.endgame.def.color, px, time);
+    } else if (C && (C.phase === 'open' || C.warned)) {
       const CORE = world.endgame.def.color;
       const open = C.phase === 'open', r = C.r;
       ctx.strokeStyle = open ? (C.holder === -2 ? '#ff5a4a' : CORE) : CORE;
@@ -344,46 +412,130 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       }
       ctx.globalAlpha = 1;
     }
-    drawSuperweapons(world, px, time);
+    drawSuperweapons(world, px, time, clean);
   }
 
-  // Lv6 终极武器的充能与就绪（sim/systems/superweapon.js）：外圈进度弧两种视图都有；
-  // 几何视图里是两层反向转动的多边形线框随进度收紧，模型视图里是越来越亮的光晕（被吸进去的粒子见 render/swfx.js）
-  function drawSuperweapons(world, px, time) {
+  // Lv6 终极武器（sim/systems/superweapon.js）的常驻标志，两种视图都画，和任何舰船、设施都不一样：
+  //   一圈绕着武器缓缓转动的分段轨道环（8 段，三根支架连到本体）。模型视图是暗金属环 + 段端灯，几何视图是势力色双线；在建时只有虚线脚手架。
+  //   环就是充能表：充能时逐段点亮，充满后整圈呼吸；瞄准时环加速旋转、往里吸能量（粒子见 render/swfx.js），
+  //   从武器拉一条虚线瞄准线到落点，落点画出真实打击范围的准星（长矛是条带，其余是圆，打基地是轨道建筑会被摧毁的那一圈），随倒计时收紧。
+  const SW_RING = { segs: 8, gap: 0.12, r: 1.6, spin: 0.12 };
+  function drawSuperweapons(world, px, time, clean) {
+    const c = world.cfg.superweapon;
     for (const F of world.factions) {
       const S = F.sw, u = S?.u;
-      if (!u?.alive || S.phase !== 'charging' && S.phase !== 'ready') continue;
-      const k = S.phase === 'ready' ? 1 : Math.min(1, (world.time - S.at) / Math.max(1, S.until - S.at)), P = palette[F.idx], rr = u.radius * 2.4;
-      if (meshOn) {
-        const g = rr * (0.8 + 0.7 * k) * (1 + 0.08 * Math.sin(time * (3 + 8 * k)));
-        ctx.globalAlpha = 0.25 + 0.5 * k;
-        ctx.drawImage(glow(P.color), u.x - g, u.y - g, g * 2, g * 2);
-        if (S.phase === 'ready') { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 6); ctx.drawImage(glow('#ffffff'), u.x - g * 0.4, u.y - g * 0.4, g * 0.8, g * 0.8); }
-      } else {
-        ctx.strokeStyle = P.color;
-        ctx.lineWidth = Math.max(2 * px, 2);
-        for (const [n, dir, r0] of [[6, 1, 2.2], [3, -1, 1.6]]) {
-          const r = rr * (r0 - (r0 - 1.05) * k), a0 = time * (0.4 + 2 * k) * dir;
-          ctx.globalAlpha = 0.35 + 0.55 * k;
+      if (!u?.alive) continue;
+      const P = palette[F.idx], R = u.radius * SW_RING.r, x = u.x, y = u.y;
+      const building = S.phase === 'building' || !!u.building;
+      const k = S.phase === 'ready' || S.phase === 'aiming' ? 1 : S.phase === 'charging' ? Math.min(1, (world.time - S.at) / Math.max(1, S.until - S.at)) : 0;
+      const aiming = S.phase === 'aiming', ready = S.phase === 'ready';
+      const rot = time * SW_RING.spin * (aiming ? 12 : ready ? 3 : 1);
+      const lit = k * SW_RING.segs, step = TAU / SW_RING.segs, half = step * (1 - SW_RING.gap) / 2;
+      const breathe = ready || aiming ? 0.75 + 0.25 * Math.sin(time * (aiming ? 14 : 4)) : 1;
+      // 支架：从本体边缘伸到环上
+      ctx.strokeStyle = meshOn ? '#3a404c' : P.color;
+      ctx.lineWidth = meshOn ? Math.max(u.radius * 0.1, 2 * px) : Math.max(1.5 * px, 1.5);
+      ctx.globalAlpha = building ? 0.35 : meshOn ? 1 : 0.55;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = rot + (i / 3) * TAU + step / 2;
+        ctx.moveTo(x + Math.cos(a) * u.radius * 0.95, y + Math.sin(a) * u.radius * 0.95);
+        ctx.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R);
+      }
+      ctx.stroke();
+      for (let i = 0; i < SW_RING.segs; i++) {
+        const a = rot + i * step, a0 = a - half, a1 = a + half;
+        const on = Math.min(1, Math.max(0, lit - i));   // 这一段点亮了多少
+        if (building) {
+          ctx.globalAlpha = 0.45; ctx.strokeStyle = P.color; ctx.lineWidth = Math.max(1.5 * px, 1.5);
+          ctx.setLineDash([12, 10]);
+          ctx.beginPath(); ctx.arc(x, y, R, a0, a1); ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
+        }
+        if (meshOn) {
+          // 暗金属环身，亮起来的部分叠势力色
+          ctx.globalAlpha = 1; ctx.strokeStyle = '#2b303a'; ctx.lineWidth = Math.max(u.radius * 0.26, 4 * px);
+          ctx.beginPath(); ctx.arc(x, y, R, a0, a1); ctx.stroke();
+          ctx.strokeStyle = '#5c6472'; ctx.lineWidth = Math.max(u.radius * 0.05, px);
+          ctx.beginPath(); ctx.arc(x, y, R + u.radius * 0.1, a0, a1); ctx.stroke();
+          if (on > 0) {
+            ctx.globalAlpha = 0.9 * breathe; ctx.strokeStyle = P.color; ctx.lineWidth = Math.max(u.radius * 0.1, 2 * px);
+            ctx.beginPath(); ctx.arc(x, y, R - u.radius * 0.04, a0, a0 + (a1 - a0) * on); ctx.stroke();
+          }
+          // 段端灯
+          ctx.globalAlpha = on >= 1 ? breathe : 0.35;
+          const g = Math.max(u.radius * 0.16, 3 * px);
+          for (const b of [a0, a1]) ctx.drawImage(glow(on >= 1 ? P.color : '#9aa3b2'), x + Math.cos(b) * R - g, y + Math.sin(b) * R - g, g * 2, g * 2);
+        } else {
+          ctx.strokeStyle = P.color; ctx.lineWidth = Math.max(1.5 * px, 1.5);
+          ctx.globalAlpha = 0.5;
+          for (const rr of [R - u.radius * 0.1, R + u.radius * 0.1]) { ctx.beginPath(); ctx.arc(x, y, rr, a0, a1); ctx.stroke(); }
+          if (on > 0) {
+            ctx.globalAlpha = 0.9 * breathe; ctx.lineWidth = Math.max(u.radius * 0.12, 3 * px);
+            ctx.beginPath(); ctx.arc(x, y, R, a0, a0 + (a1 - a0) * on); ctx.stroke();
+          }
+          // 段端短刻
+          ctx.globalAlpha = 0.8; ctx.lineWidth = Math.max(2 * px, 2);
           ctx.beginPath();
-          for (let i = 0; i <= n; i++) { const a = a0 + (i / n) * TAU; i ? ctx.lineTo(u.x + Math.cos(a) * r, u.y + Math.sin(a) * r) : ctx.moveTo(u.x + Math.cos(a) * r, u.y + Math.sin(a) * r); }
+          for (const b of [a0, a1]) { ctx.moveTo(x + Math.cos(b) * (R - u.radius * 0.18), y + Math.sin(b) * (R - u.radius * 0.18)); ctx.lineTo(x + Math.cos(b) * (R + u.radius * 0.18), y + Math.sin(b) * (R + u.radius * 0.18)); }
           ctx.stroke();
         }
-        if (S.phase === 'ready') {
-          ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 6);
-          for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + time * 0.5, c = Math.cos(a), s = Math.sin(a); ctx.beginPath(); ctx.moveTo(u.x + c * rr * 1.3, u.y + s * rr * 1.3); ctx.lineTo(u.x + c * rr * 1.9, u.y + s * rr * 1.9); ctx.stroke(); }
-        }
+      }
+      // 充满 / 瞄准：本体中心的光
+      if ((ready || aiming) && meshOn) {
+        const g = R * (aiming ? 1.1 : 0.8) * breathe;
+        ctx.globalAlpha = aiming ? 0.55 : 0.35;
+        ctx.drawImage(glow(P.color), x - g, y - g, g * 2, g * 2);
       }
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = P.color;
-      ctx.lineWidth = Math.max(5 * px, 6);
-      ctx.beginPath(); ctx.arc(u.x, u.y, rr * 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke();
-      ctx.lineWidth = Math.max(1.5 * px, 1.5);
-      ctx.setLineDash([10, 14]);
-      ctx.lineDashOffset = time * 40;
-      ctx.beginPath(); ctx.arc(u.x, u.y, rr * 1.15 + 30, 0, TAU); ctx.stroke();
-      ctx.setLineDash([]);
+      if (!clean && aiming && S.aim) drawAim(world, F, S, P, px, time, c);
     }
+    // 外敌入侵：黑洞的黑芯与卷进来的碎石（发光部分在发光层，见 rifts.js）
+    if (world.wells) drawRiftBase(ctx, world, px, time, meshOn, world.invasion && drawPart(0, palette[world.invasion.f].color));
+  }
+
+  // 瞄准：武器到落点的虚线瞄准线，落点按真实打击范围画准星，随倒计时收紧；外圈 5 个刻度一秒灭一个
+  function drawAim(world, F, S, P, px, time, c) {
+    const A = S.aim, def = SUPERWEAPONS[F.def.superweapon], u = S.u;
+    const left = Math.max(0, A.fireAt - world.time), q = 1 - left / c.aim;   // 0 → 1
+    const tx = A.x, ty = A.y, flick = left < 1 ? 0.6 + 0.4 * Math.sin(time * 30) : 1;
+    ctx.strokeStyle = P.color;
+    ctx.lineWidth = Math.max(2 * px, 2);
+    ctx.globalAlpha = 0.55 * flick;
+    ctx.setLineDash([26, 18]);
+    ctx.lineDashOffset = -time * 160;
+    ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([]);
+    const base = A.mode === 'base';
+    const R = base ? c.base.radius : def.kind === 'lance' ? def.length / 2 : def.radius;
+    ctx.globalAlpha = (0.35 + 0.5 * q) * flick;
+    ctx.lineWidth = Math.max(3 * px, 3);
+    if (!base && def.kind === 'lance') {
+      // 条带：沿「武器 → 落点」方向
+      const ang = Math.atan2(ty - u.y, tx - u.x), L = def.length * (1.3 - 0.3 * q), W = def.half * 2 * (1.6 - 0.6 * q);
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(ang);
+      ctx.strokeRect(-L / 2, -W / 2, L, W);
+      ctx.globalAlpha *= 0.12; ctx.fillStyle = P.color; ctx.fillRect(-L / 2, -W / 2, L, W);
+      ctx.restore();
+    } else {
+      const r = R * (1.35 - 0.35 * q);
+      ctx.beginPath(); ctx.arc(tx, ty, r, 0, TAU); ctx.stroke();
+      ctx.globalAlpha *= 0.1; ctx.fillStyle = P.color; ctx.beginPath(); ctx.arc(tx, ty, r, 0, TAU); ctx.fill();
+    }
+    // 准星：十字缺口 + 倒计时刻度
+    const rr = Math.min(R, 900) * 0.32, n = Math.ceil(left);
+    ctx.globalAlpha = 0.9 * flick; ctx.lineWidth = Math.max(3 * px, 3);
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + time * 0.6, ca = Math.cos(a), sa = Math.sin(a); ctx.moveTo(tx + ca * rr * 0.35, ty + sa * rr * 0.35); ctx.lineTo(tx + ca * rr, ty + sa * rr); }
+    ctx.stroke();
+    ctx.lineWidth = Math.max(6 * px, 7);
+    for (let i = 0; i < 5; i++) {
+      const a0 = -Math.PI / 2 + i * (TAU / 5) + 0.12, a1 = a0 + TAU / 5 - 0.24;
+      ctx.globalAlpha = (i < n ? 0.9 : 0.15) * flick;
+      ctx.beginPath(); ctx.arc(tx, ty, rr * 1.25, a0, a1); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function draw(world, cam, alpha, ui) {
@@ -393,16 +545,19 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
 
   function drawScene(world, cam, alpha, ui) {
     const z = cam.zoom, time = ui.time;
-    background(cam, time);
+    const clean = ui.clean && !world?.player;
+    background(cam, time, clean, world);
     if (!world) return;
     curWorld = world;
     building.length = 0;
-    const sx = cam.shake ? (Math.random() - 0.5) * cam.shake : 0, sy = cam.shake ? (Math.random() - 0.5) * cam.shake : 0;
+    const sx = cam.sx || 0, sy = cam.sy || 0;
     ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.vw / 2 - cam.x * z + sx), dpr * (cam.vh / 2 - cam.y * z + sy));
+    // 屏幕坐标的文字标签也要带上同一份镜头震动，否则震动时文字和它标注的物体错开
+    const scrX = (wx) => cam.toScreenX(wx) + sx, scrY = (wy) => cam.toScreenY(wy) + sy;
     const hw = cam.vw / 2 / z, hh = cam.vh / 2 / z;
     const x0 = cam.x - hw, x1 = cam.x + hw, y0 = cam.y - hh, y1 = cam.y + hh;
     const px = 1 / z;   // 一个屏幕像素对应的世界长度
-    const far = z < 0.2;
+    const far = !ui.exhibit && z < 0.2;
     const lerp = (p, c) => p + (c - p) * alpha;
     const base = ctx.getTransform();
     const orbiters = world.bodies.filter((b) => !b.seed);   // 小行星不画轨道线
@@ -430,6 +585,30 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       }
       ctx.fill(p);
       ctx.stroke(p);
+      if(a.r>13*px){
+        ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#4b5970';ctx.lineWidth=px;
+        ctx.beginPath();ctx.moveTo(-a.r*.52,-a.r*.25);ctx.lineTo(-a.r*.18,-a.r*.47);ctx.lineTo(a.r*.14,-a.r*.39);
+        ctx.lineTo(a.r*.37,-a.r*.12);ctx.stroke();ctx.restore();
+      }
+      ctx.setTransform(base);
+    }
+
+    // 流星雨：预告的雨带，和陨石本体（与小行星同一套造型的小石块，翻滚着飞）
+    if (!clean && world.shower) drawShowerLane(ctx, world.shower, world.time - (1 - alpha) * world.dt, px, time);
+    for (const m of world.meteors) {
+      const x = lerp(m.px, m.x), y = lerp(m.py, m.y);
+      if (x + m.r < x0 || x - m.r > x1 || y + m.r < y0 || y - m.r > y1 || m.r < 1.2 * px) continue;
+      const v = METEOR_ROCKS[m.seed % METEOR.variants], spin = time * 3 + m.seed;
+      ctx.translate(x, y); ctx.rotate(spin);
+      if (meshOn) {
+        const rock = v.mesh || (v.mesh = asteroidModel(v.seed));
+        ctx.scale(m.r, m.r);
+        ctx.triangles(rock.pts, shadeModel(rock, METEOR.rock, spin), rock.n);
+      } else {
+        ctx.scale(m.r, m.r);
+        ctx.fillStyle = METEOR.rockFlat; ctx.strokeStyle = METEOR.edge; ctx.lineWidth = Math.max(px, 1.2) / m.r;
+        ctx.fill(rockPath(v)); ctx.stroke(rockPath(v));
+      }
       ctx.setTransform(base);
     }
 
@@ -441,13 +620,13 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       if (!world.comet && cs - COMET.tailLen > comet.len + 1200) comet = cometSeen = null;
       else { chx = comet.ex + comet.dx * cs; chy = comet.ey + comet.dy * cs; }
     }
-    if (comet && cs < comet.len) drawCometLane(ctx, comet, cs, px, time);
+    if (!clean && comet && cs < comet.len) drawCometLane(ctx, comet, cs, px, time);
 
     // 轨道线：绕中心的画一次同心圆，绕质心 / 母星的跟着父体走
     ctx.strokeStyle = 'rgba(130,155,215,0.085)';
     ctx.lineWidth = Math.max(px, 1);
     const seen = new Set();
-    for (const b of orbiters) {
+    if (!clean) for (const b of orbiters) {
       const o = b.orbit, par = o.parent;
       if (o.r < 1) continue;
       const key = par.orbit ? b : Math.round(o.r);
@@ -470,28 +649,30 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       const reach = Math.max(nr, er);
       if (nx + reach < x0 || nx - reach > x1 || ny + reach < y0 || ny - reach > y1) continue;
       const P = nd.owner >= 0 ? palette[nd.owner] : null;
-      if (er > nr && nd.owner >= 0) {
+      if (!clean && er > nr && nd.owner >= 0) {
         ctx.strokeStyle = P.soft;
         ctx.globalAlpha = 0.45;
         ctx.lineWidth = Math.max(px, 1);
         ctx.beginPath(); ctx.arc(nx, ny, er, 0, TAU); ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      ctx.fillStyle = P ? P.haze : 'rgba(150,170,210,0.025)';
-      ctx.beginPath(); ctx.arc(nx, ny, nr, 0, TAU); ctx.fill();
-      ctx.strokeStyle = P ? P.soft : 'rgba(150,170,210,0.22)';
-      ctx.lineWidth = Math.max(1.5 * px, 2);
-      ctx.setLineDash([18, 14]);
-      ctx.lineDashOffset = time * 6;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      if (nd.progress > 0 && nd.capturer >= 0) {
-        ctx.strokeStyle = palette[nd.capturer].color;
-        ctx.lineWidth = Math.max(3 * px, 5);
-        ctx.beginPath(); ctx.arc(nx, ny, nr, -Math.PI / 2, -Math.PI / 2 + TAU * nd.progress); ctx.stroke();
+      if (!clean) {
+        ctx.fillStyle = P ? P.haze : 'rgba(150,170,210,0.025)';
+        ctx.beginPath(); ctx.arc(nx, ny, nr, 0, TAU); ctx.fill();
+        ctx.strokeStyle = P ? P.soft : 'rgba(150,170,210,0.22)';
+        ctx.lineWidth = Math.max(1.5 * px, 2);
+        ctx.setLineDash([18, 14]);
+        ctx.lineDashOffset = time * 6;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (nd.progress > 0 && nd.capturer >= 0) {
+          ctx.strokeStyle = palette[nd.capturer].color;
+          ctx.lineWidth = Math.max(3 * px, 5);
+          ctx.beginPath(); ctx.arc(nx, ny, nr, -Math.PI / 2, -Math.PI / 2 + TAU * nd.progress); ctx.stroke();
+        }
       }
       // 没有建筑的节点（中继站、锻炉、维修坞）在中心画一座 3D 节点站，缓缓自转
-      const station = meshOn && !far && nodeModel(P && P.style, nd.typeId);
+      const station = meshOn && !far && !nd.struct?.alive && nodeModel(P && P.style, nd.typeId);
       if (station) {
         const sr = NODE_STATION_R * (nd.value > 1 ? 1.4 : 1), spin = time * 0.08 + nd.id;
         ctx.save();
@@ -499,7 +680,12 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         ctx.triangles(station.pts, shadeModel(station, P ? P.color : '#8c98b4', spin), station.n);
         ctx.restore();
       }
+      if(!far && !nd.struct?.alive) {
+        const size=(station?NODE_STATION_R:Math.max(28,14*px))*(nd.value>1?1.4:1);
+        stationLights(ctx,nx,ny,size,px,P?.color||'#99b6d5',time,nd.typeId,meshOn);
+      }
       // 节点上立着建筑时，图标让到圈的上沿，免得盖住建筑
+      if (clean && (station || nd.struct?.alive)) continue;
       const built = (nd.struct && nd.struct.alive) || station;
       const d = Math.max(22, 9 * px) * (nd.value > 1 ? 1.5 : 1) * (built ? 0.7 : 1);
       const gy = built ? ny - nr : ny;
@@ -512,6 +698,12 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       const X = F.exile;
       if (!X || !F.alive) continue;
       const b = F.body, bx = lerp(b.px, b.x), by = lerp(b.py, b.y), er = world.cfg.exile.radius, P = palette[F.idx];
+      if (clean) {
+        ctx.globalAlpha = 0.17;
+        ctx.drawImage(P.glow, bx - er, by - er, er * 2, er * 2);
+        ctx.globalAlpha = 1;
+        continue;
+      }
       ctx.strokeStyle = X.contested ? '#ff5a4a' : P.color;
       ctx.lineWidth = Math.max(2 * px, 2);
       ctx.setLineDash([14, 10]);
@@ -527,10 +719,22 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       }
     }
 
-    drawEndgame(world, ctx, px, time);
+    drawEndgame(world, ctx, px, time, clean);
+    if(world.core?.phase==='open'){
+      const C=world.core;
+      ctx.save();ctx.translate(C.x,C.y);ctx.globalCompositeOperation='lighter';
+      ctx.rotate(time*.15);
+      for(let i=0;i<3;i++){
+        ctx.rotate(TAU/3);ctx.save();ctx.scale(1,.38+.1*Math.sin(time*.6+i));
+        ctx.lineWidth=Math.max(px*2,2);ctx.strokeStyle=world.endgame.def.color;ctx.globalAlpha=.53;
+        ctx.beginPath();ctx.arc(0,0,162,time*.36,time*.36+4.4);ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
 
     // 编队意图线：远景下一眼看出谁在打谁
-    if (z < 0.45) {
+    if (!clean && z < 0.45) {
       ctx.lineWidth = 1.5 * px;
       ctx.setLineDash([10 * px, 8 * px]);
       for (const sq of world.squads) {
@@ -554,7 +758,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       if (u.x + m < x0 || u.x - m > x1 || u.y + m < y0 || u.y - m > y1) continue;
       vis.push(u);
     }
-    for (const u of vis) if (u.isStructure) drawStructure(u, palette[u.f], cam, world, u.px + (u.x - u.px) * alpha, u.py + (u.y - u.py) * alpha, time);
+    for (const u of vis) if (u.isStructure) drawStructure(u, palette[u.f], cam, world, u.px + (u.x - u.px) * alpha, u.py + (u.y - u.py) * alpha, time, clean);
 
     if (far) {
       // 远景图标：按势力批量画。小型三角形、中型矩形、大型五边形、主力六边形、旗舰圆形（与小地图一致），都朝向舰首。
@@ -584,10 +788,11 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         ctx.rotate(u.rot);
         // 刚跃迁到位：舰首不动，舰体朝舰尾拉长、变扁，再缩回原形
         const st = warp(u);
-        if (st > 0) { ctx.translate(-r * st * 1.5, 0); ctx.scale(1 + st * 3, 1 - st * 0.45); }
+        if (st > 0) { const f=cam.reducedMotion?0:st*st; ctx.translate(-r*f*.56,0);ctx.scale(1+f*1.1,1-f*.29); }
         ctx.scale(r, r);
         const path = hullPath(u.def.shape);
-        const model = meshOf(u);
+        const full = meshOf(u);
+        const model = full?.lod && r < 11*px ? full.lod : full;
         if (model) {
           // 3D 舰体：逐面打光，外面再勾一道淡淡的势力色轮廓，远一点也认得出是谁家的
           ctx.triangles(model.pts, shadeModel(model, P.color, u.rot), model.n);
@@ -607,9 +812,11 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         }
         ctx.fillStyle = P.fill;
         ctx.fill(path);
-        ctx.lineWidth = lw / r;
+        // 星港中小型机也会被放大，线宽不能随镜头一直增粗。
+        ctx.lineWidth = Math.max(1.2*px/r, Math.min(.044, lw/r));
         ctx.strokeStyle = P.color;
         ctx.stroke(path);
+        if(!u.def.flagship && r>12*px)etch(ctx,P.style,P.color,Math.max(.018,px/r),world.time+u.id);
         // 旗舰的专属涂装：画得够大才画，缩远了只剩轮廓
         const livery = u.def.flagship && r > 16 * px && LIVERY[u.def.shape];
         if (livery) { livery(ctx, world.time, P.color, lw / r); ctx.globalAlpha = 1; }
@@ -647,7 +854,13 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       const tx = chx - comet.dx * L, ty = chy - comet.dy * L;
       return Math.max(chx, tx) + R > x0 && Math.min(chx, tx) - R < x1 && Math.max(chy, ty) + R > y0 && Math.min(chy, ty) - R < y1;
     })();
-    if (cometOn) {
+    if (cometOn && !meshOn) {
+      // 几何图形画风：和其他物体一样画在普通层
+      const fade = world.comet ? 1 : Math.max(0, 1 - (cs - comet.len) / (COMET.tailLen + 1200));
+      ctx.globalCompositeOperation = 'source-over';
+      drawCometFlat(ctx, comet, chx, chy, px, time, fade, time * 0.7 + comet.id);
+      ctx.globalCompositeOperation = 'lighter';
+    } else if (cometOn) {
       const fade = world.comet ? 1 : Math.max(0, 1 - (cs - comet.len) / (COMET.tailLen + 1200));
       drawCometGlow(ctx, glow, comet, chx, chy, px, time, fade);
       if (!far && chx > x0 - 400 && chx < x1 + 400 && chy > y0 - 400 && chy < y1 + 400) {
@@ -655,16 +868,10 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
         ctx.translate(chx, chy);
-        if (meshOn) {
-          const rock = comet.mesh || (comet.mesh = asteroidModel(comet.id * 7919 + 17));
-          ctx.rotate(spin); ctx.scale(rr, rr);
-          ctx.triangles(rock.pts, shadeModel(rock, COMET.rock, spin), rock.n);
-        } else {
-          const rk = comet.rockShape || (comet.rockShape = { seed: comet.id * 7919 + 17, r: rr });
-          ctx.rotate(spin);
-          ctx.fillStyle = COMET.rockFlat; ctx.strokeStyle = COMET.coma; ctx.lineWidth = Math.max(1.5 * px, rr * 0.06);
-          ctx.fill(rockPath(rk)); ctx.stroke(rockPath(rk));
-        }
+        // 冰晶彗核（3D 模型，不复用小行星石块）
+        const ice = comet.mesh || (comet.mesh = cometModel(comet.id * 7919 + 17));
+        ctx.rotate(spin); ctx.scale(rr, rr);
+        ctx.triangles(ice.pts, shadeModel(ice, COMET.coma, spin), ice.n);
         ctx.setTransform(base);
         ctx.globalCompositeOperation = 'lighter';
       }
@@ -691,7 +898,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           ctx.globalAlpha = 0.85;
           ctx.drawImage(P.glow, ix - c * R * 0.9 - r, iy - s * R * 0.9 - r, r * 2, r * 2);
         }
-        if (R > 10 * px) vfx.damage(u, ix, iy, R, world.time);
+        if (meshOn && R > 10 * px) vfx.damage(u, ix, iy, R, world.time);
         if (meshOf(u) && u.cls !== 'S' && Math.max(u.radius * SHIP_VIS, 4.5 * px) > TURRET_MIN_PX * px) {
           // 3D 炮塔开火：炮口一团闪光（平面画法里是炮管变白）
           const c = Math.cos(u.rot), s = Math.sin(u.rot);
@@ -706,7 +913,16 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
             ctx.drawImage(glow('#ffffff'), fx - g * 0.35, fy - g * 0.35, g * 0.7, g * 0.7);
           }
         }
-        if (u.maxShield > 0 && u.shield > 1) vfx.shield(u, ix, iy, R * 1.22, px, world.time);
+        if (u.maxShield > 0 && u.shield > 1) {
+          if (meshOn) vfx.shield(u, ix, iy, R * 1.22, px, world.time);
+          else if (world.time - u.lastHit < 1.2) {
+            // 几何图形画风：挨打后亮起一圈渐隐的细线
+            ctx.globalAlpha = 0.5 * (1 - (world.time - u.lastHit) / 1.2);
+            ctx.strokeStyle = '#9fe8ff';
+            ctx.lineWidth = Math.max(1.5 * px, 1.5);
+            ctx.beginPath(); ctx.arc(ix, iy, R * 1.2, 0, TAU); ctx.stroke();
+          }
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -714,7 +930,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     if (z > 0.12) for (const b of building) vfx.build(b, px, world.time);
     // 建筑：护盾泡、受损起火、会动的工厂舰的尾焰
     for (const u of vis) {
-      if (!u.isStructure) continue;
+      if (!u.isStructure || !meshOn) continue;
       const ix = u.px + (u.x - u.px) * alpha, iy = u.py + (u.y - u.py) * alpha, P = palette[u.f];
       if (u.maxShield > 0 && u.shield > 1) vfx.shield(u, ix, iy, u.radius * 1.18, px, world.time);
       if (u.building) continue;
@@ -742,16 +958,19 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           ctx.moveTo(x - p.vx * k, y - p.vy * k);
           ctx.lineTo(x, y);
         }
-        // 曳光：一层宽而淡的光晕、一层势力色、大口径再加一道炽白的芯；导弹只留一道淡淡的尾迹
-        if (pass < 2) { ctx.strokeStyle = P.color; ctx.globalAlpha = 0.22; ctx.lineWidth = lwPass * 3.4; ctx.stroke(); ctx.globalAlpha = 1; }
-        ctx.strokeStyle = pass === 2 ? P.faint : P.color;
+        // 曳光：一层宽而淡的光晕、一层势力色、大口径再加一道炽白的芯；导弹只留一道淡淡的尾迹（导弹有尾焰）
+        // 几何图形画风回到最初：一道势力色短线，导弹拖一道半透明的尾迹
+        if (meshOn && pass < 2) { ctx.strokeStyle = P.color; ctx.globalAlpha = 0.22; ctx.lineWidth = lwPass * 3.4; ctx.stroke(); ctx.globalAlpha = 1; }
+        ctx.strokeStyle = pass === 2 ? (meshOn ? P.faint : P.soft) : P.color;
         ctx.lineWidth = lwPass;
         ctx.stroke();
-        if (pass === 1) { ctx.strokeStyle = '#fff6e0'; ctx.lineWidth = lwPass * 0.4; ctx.stroke(); }
+        if (meshOn && pass === 1) { ctx.strokeStyle = '#fff6e0'; ctx.lineWidth = lwPass * 0.4; ctx.stroke(); }
       }
     }
-    // 导弹尾焰
-    if (showSmall) {
+    // 陨石的灼热尾迹
+    if (world.meteors.length) drawMeteorTrails(ctx, glow, world.meteors, alpha, [x0, y0, x1, y1], px, meshOn);
+    // 导弹尾焰（3D 画风）
+    if (meshOn && showSmall) {
       for (const p of world.projectiles) {
         if (!p.alive || !p.missile || p.w.super) continue;
         const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha;
@@ -797,7 +1016,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       const P = palette[u.f];
       const ix = u.px + (u.x - u.px) * alpha, iy = u.py + (u.y - u.py) * alpha;
       const a = Math.max(u.radius * SHIP_VIS * 2.4, 14 * px);
-      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(world.time * 2.4 + u.id);
+      ctx.globalAlpha = 0.15 + 0.06 * Math.sin(world.time * 2.4 + u.id);
       ctx.drawImage(P.glow, ix - a, iy - a, a * 2, a * 2);
       const c = Math.cos(u.rot), sn = Math.sin(u.rot);
       for (const m of u.mounts) {
@@ -823,11 +1042,48 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     // 光束
     for (const b of world.beams) {
       const u = b.u, t = b.t;
-      const c = Math.cos(u.rot), s = Math.sin(u.rot);
-      const k0 = u.isStructure ? 1 : SHIP_VIS, bx = u.x + (b.m.ox * c - b.m.oy * s) * k0, by = u.y + (b.m.ox * s + b.m.oy * c) * k0;
-      const tx = t.alive ? t.x : b.tx, ty = t.alive ? t.y : b.ty;
+      let bx, by;
+      if (!u) { bx = b.from.alive ? b.from.x : b.fx; by = b.from.alive ? b.from.y : b.fy; }   // 连锁电弧的一跳：从上一个目标出发
+      else {
+        const c = Math.cos(u.rot), s = Math.sin(u.rot), k0 = u.isStructure ? 1 : SHIP_VIS;
+        bx = u.x + (b.m.ox * c - b.m.oy * s) * k0; by = u.y + (b.m.ox * s + b.m.oy * c) * k0;
+      }
+      let tx = t.alive ? lerp(t.px,t.x) : b.tx, ty = t.alive ? lerp(t.py,t.y) : b.ty;
+      if(t.alive && t.shield>1 && !far){
+        const dx=bx-tx,dy=by-ty,len=Math.hypot(dx,dy);
+        const radius=t.radius*(t.isStructure?1.18:SHIP_VIS*(meshOn?1.22:1.2));
+        if(len>radius){tx+=radius*dx/len;ty+=radius*dy/len}
+      }
       const k = b.ttl / b.life;
-      const col = palette[b.f].color, fl = 1 + 0.18 * Math.sin(world.time * 53 + b.ttl * 40);
+      const col = palette[b.f].color, fl = meshOn ? 1 + 0.18 * Math.sin(world.time * 53 + b.ttl * 40) : 1;
+      if (b.arc) {
+        // 电弧：一道折线闪电，每帧重新抖动；外层势力色、内芯白
+        const seed = Math.floor(world.time * 30) + (u ? u.id : b.t.id);
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = k * 0.35; ctx.lineWidth = Math.max(b.width * 4, 4 * px);
+        jagged(ctx, bx, by, tx, ty, 26, 14 + b.width * 3, seed); ctx.stroke();
+        ctx.globalAlpha = k; ctx.lineWidth = Math.max(b.width * 1.1, 1.6 * px); ctx.stroke();
+        ctx.strokeStyle = '#f2ffe6'; ctx.lineWidth = Math.max(b.width * 0.4, 0.8 * px); ctx.stroke();
+        ctx.globalAlpha = k * 0.5; ctx.strokeStyle = col; ctx.lineWidth = Math.max(b.width * 0.6, px);
+        jagged(ctx, bx, by, tx, ty, 18, 22 + b.width * 4, seed + 7); ctx.stroke();
+        ctx.lineJoin = 'miter';
+        const g1 = Math.max(b.width * 5 * fl, 6 * px);
+        ctx.globalAlpha = k;
+        ctx.drawImage(glow(col), tx - g1, ty - g1, g1 * 2, g1 * 2);
+        continue;
+      }
+      if (!meshOn) {
+        // 几何图形画风：最初的一道势力色光束加白芯
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(b.width * 1.6, 2.2 * px);
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(b.width * 0.5, 0.9 * px);
+        ctx.stroke();
+        continue;
+      }
       ctx.globalAlpha = k * 0.28;   // 外层辉光
       ctx.strokeStyle = col;
       ctx.lineWidth = Math.max(b.width * 5 * fl, 6 * px);
@@ -845,20 +1101,45 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       ctx.drawImage(glow('#ffffff'), tx - g1 * 0.35, ty - g1 * 0.35, g1 * 0.7, g1 * 0.7);
     }
     ctx.globalAlpha = 1;
+    // 外敌入侵：吸积环、视界、引力井漩涡、力场边缘、节点侵蚀（rifts.js）
+    if (world.invasion) drawRiftGlow(ctx, glow, world, px, time, meshOn, palette, { x0, x1, y0, y1 });
 
+    // 选取少量强光源，在邻近舰体受光侧补反射。
+    if(meshOn && !far && !cam.reducedMotion){
+      let count=0;
+      for(const p of ui.effects.parts){
+        if(p.k!=='wreck' || p.t<0 || p.t>.42 || p.x<x0-500 || p.x>x1+500 || p.y<y0-500 || p.y>y1+500) continue;
+        if(++count>4)break;
+        const falloff=1-p.t/.42;
+        for(const u of vis){
+          const dx=p.x-u.x,dy=p.y-u.y,d=Math.hypot(dx,dy);
+          if(!d || d>p.size*8)continue;
+          const r=u.radius*posK(u);
+          if(r<6*px)continue;
+          const gx=u.x+r*.49*dx/d,gy=u.y+r*.49*dy/d;
+          ctx.globalAlpha=.72*falloff*(1-d/(8*p.size));
+          ctx.drawImage(glow('#ffb15e'),gx-r,gy-r,2*r,2*r);
+        }
+      }
+      ctx.globalAlpha=1;
+    }
     // 特效
     const white = glow('#ffffff');
     for (const p of ui.effects.parts) {
       if (p.t < 0) continue;
-      const pm = p.k === 'warp' ? p.len : p.reach || 300;   // 跃迁光迹从到位点后方很远处冲进来；长光束、线框按自身跨度放宽
+      const pm = p.k === 'warp' ? p.len : p.reach || Math.max(p.size || 0,300);   // 跃迁光迹从到位点后方很远处冲进来；长光束、线框按自身跨度放宽
       if (p.x < x0 - pm || p.x > x1 + pm || p.y < y0 - pm || p.y > y1 + pm) continue;
       const k = 1 - p.t / p.life;
       switch (p.k) {
+        case 'ruin': breakStation(ctx,p,px,palette[p.f].style,glow,meshOn); break;
+        case 'wreck': breakApart(ctx,p,px,meshOn,glow); break;
+        case 'gateFx': aperture(ctx,p,px,meshOn,glow); break;
+        case 'crystalBreak': breakShield(ctx,p,px,meshOn); break;
         case 'spark': {
           // 火花拖着一小段运动残影；慢下来的就画成一个点
           ctx.globalAlpha = k;
           const s = Math.max(p.size, 1.2 * px), sp2 = p.vx * p.vx + p.vy * p.vy;
-          if (sp2 > 400) {
+          if (meshOn && sp2 > 400) {
             ctx.strokeStyle = p.color;
             ctx.lineWidth = s;
             ctx.beginPath(); ctx.moveTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); ctx.lineTo(p.x, p.y); ctx.stroke();
@@ -868,7 +1149,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         case 'fireball': {
           // 白热 → 橙 → 暗红，边胀边暗
           const age = 1 - k, s = Math.max(p.size * (0.45 + 0.75 * Math.sqrt(age)), 3 * px);
-          ctx.globalAlpha = k * 0.9;
+          ctx.globalAlpha = k * .65;
           ctx.drawImage(glow(age < 0.25 ? '#ffe9c0' : age < 0.55 ? '#ff9a40' : '#c2401c'), p.x - s, p.y - s, s * 2, s * 2);
           if (age < 0.4) { ctx.globalAlpha = (0.4 - age) * 2.2; ctx.drawImage(white, p.x - s * 0.45, p.y - s * 0.45, s * 0.9, s * 0.9); }
           break;
@@ -897,7 +1178,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           break;
         }
         case 'shieldhit':
-          if (p.u.alive) vfx.shieldHit(p, px);
+          if (p.u.alive) vfx.shieldHit(p,px,meshOn);
           break;
         case 'shard': {
           // 冰屑与碎石：本色的翻滚三角，不像舰壳碎块那样由热变冷
@@ -909,13 +1190,18 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
         }
         case 'flash': case 'pop': {
           const s = Math.max(p.size * (0.6 + 0.4 * k), 3 * px);
-          ctx.globalAlpha = k;
+          ctx.globalAlpha = k*(p.size>150?.68:1);
           ctx.drawImage(glow(p.color), p.x - s, p.y - s, s * 2, s * 2);
-          if (p.size > 40) { ctx.globalAlpha = k * k; ctx.drawImage(white, p.x - s * 0.45, p.y - s * 0.45, s * 0.9, s * 0.9); }
+          if (p.size > 40) { ctx.globalAlpha = .67 * k * k; ctx.drawImage(white, p.x - s * 0.45, p.y - s * 0.45, s * 0.9, s * 0.9); }
           break;
         }
         case 'ring':
-          ctx.globalAlpha = k * 0.8;
+          if(meshOn && p.size>80 && k>.1){
+            ctx.globalAlpha=k*k*.14;
+            ctx.strokeStyle=p.color;ctx.lineWidth=Math.max(px*2,p.w*3.8*k);
+            ctx.beginPath();ctx.arc(p.x,p.y,p.size*(1-k*k),0,TAU);ctx.stroke();
+          }
+          ctx.globalAlpha = k * .78;
           ctx.strokeStyle = p.color;
           ctx.lineWidth = Math.max(p.w * k, px);
           ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - k * k), 0, TAU); ctx.stroke();
@@ -934,6 +1220,61 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           const s = Math.max(p.size * 9 * (0.4 + k), 8 * px);
           ctx.globalAlpha = k;
           ctx.drawImage(glow(p.color), p.x2 - s, p.y2 - s, s * 2, s * 2);
+          break;
+        }
+        // Lv6 终极武器的飞行体（render/swfx.js）：沿二次弧线飞向终点，拖一段尾迹
+        case 'swbolt': {
+          const r = p.t / p.life, q = r ** p.ease, q0 = Math.max(0, q - p.tail);
+          const dx = p.x2 - p.x, dy = p.y2 - p.y, cx = (p.x + p.x2) / 2 - dy * p.bend, cy = (p.y + p.y2) / 2 + dx * p.bend;
+          const at = (v) => { const u = 1 - v; return [u * u * p.x + 2 * u * v * cx + v * v * p.x2, u * u * p.y + 2 * u * v * cy + v * v * p.y2]; };
+          const [hx, hy] = at(q), N = 8;
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = meshOn ? Math.max(p.size * 0.5, 1.5 * px) : Math.max(1.6 * px, 1);
+          ctx.beginPath();
+          for (let i = 0; i <= N; i++) { const [x, y] = at(q0 + (q - q0) * (i / N)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+          if (meshOn) { ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(p.size * 0.15, px); ctx.stroke(); }
+          else ctx.stroke();
+          const [px0, py0] = at(Math.max(0, q - 0.02)), ang = Math.atan2(hy - py0, hx - px0);
+          if (meshOn) {
+            const g = Math.max(p.size * (p.style === 'pod' ? 2.6 : 2), 5 * px);
+            ctx.drawImage(glow(p.color), hx - g, hy - g, g * 2, g * 2);
+            ctx.drawImage(white, hx - g * 0.35, hy - g * 0.35, g * 0.7, g * 0.7);
+            if (p.style === 'pod') {
+              // 孢子囊：外面一层势力色的胞膜，身后甩出一串忽大忽小的孢子
+              ctx.globalAlpha = 0.55; ctx.drawImage(glow(p.color), hx - g * 1.7, hy - g * 1.7, g * 3.4, g * 3.4);
+              for (let i = 1; i <= 7; i++) {
+                const [x, y] = at(Math.max(0, q - p.tail * i / 7)), sg = Math.max(p.size * (1.7 - i * 0.18) * (0.8 + 0.4 * Math.sin(p.t * 12 + i * 2)), 4 * px);
+                ctx.globalAlpha = 0.85 - i * 0.1; ctx.drawImage(glow(i % 2 ? '#7dff9a' : p.color), x - sg, y - sg, sg * 2, sg * 2);
+              }
+            }
+          } else {
+            // 几何视图的头部：导弹三角 / 孢子囊六边形 / 光球菱形，至少画到屏幕上 6 像素
+            const n = p.style === 'missile' ? 3 : p.style === 'pod' ? 6 : 4, sz = Math.max(p.size * (p.style === 'missile' ? 0.6 : 0.5), 6 * px);
+            ctx.lineWidth = Math.max(2 * px, 1);
+            ctx.beginPath();
+            for (let i = 0; i <= n; i++) { const a = ang + (i / n) * TAU; i ? ctx.lineTo(hx + Math.cos(a) * sz, hy + Math.sin(a) * sz) : ctx.moveTo(hx + Math.cos(a) * sz, hy + Math.sin(a) * sz); }
+            ctx.stroke();
+          }
+          break;
+        }
+        // Lv6 终极武器的蓄能光丝：越来越亮、越来越粗，到点时正好命中
+        case 'swthread': {
+          const g = 1 - k, fl = 0.75 + 0.25 * Math.sin(p.t * 40);
+          ctx.strokeStyle = p.color;
+          if (meshOn) {
+            ctx.globalAlpha = (0.12 + 0.5 * g) * fl;
+            ctx.lineWidth = Math.max(p.size * (0.15 + g), (1.5 + 3 * g) * px);
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+            ctx.globalAlpha = Math.min(1, 0.3 + g) * fl; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(p.size * 0.2 * g, (0.6 + g) * px); ctx.stroke();
+          } else {
+            ctx.globalAlpha = 0.3 + 0.7 * g;
+            ctx.lineWidth = Math.max(p.size * (0.5 + g) * px * 1.6, px);
+            if (p.dash) ctx.setLineDash([p.dash, p.dash * 0.8]);
+            ctx.lineDashOffset = -p.t * 600;   // 虚线往目标方向流
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+            if (p.dash) { ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+          }
           break;
         }
         // Lv6 终极武器在几何视图里的线框特效（render/swfx.js）：多边形轮廓从 s0 胀 / 缩到 size，可转动、可虚线
@@ -974,7 +1315,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           // 跃迁光迹：亮头从航线后方减速冲到到位点，身后拖一条渐隐的长尾；到位后尾巴往回收、淡出
           const u = Math.min(1, p.t / p.travel), ease = 1 - (1 - u) ** 3;
           const back = p.len * (1 - ease);
-          const tail = p.t < p.travel ? p.len * (0.35 + 0.45 * u) : p.len * 0.8 * (1 - (p.t - p.travel) / (p.life - p.travel));
+          const tail = p.t < p.travel ? Math.min(p.len*ease,p.len*(.35+.45*u)) : p.len*.8*(1-(p.t-p.travel)/(p.life-p.travel));
           const c = Math.cos(p.ang), s = Math.sin(p.ang);
           const hx = p.x - c * back, hy = p.y - s * back, w = Math.max(p.size * 0.32, 1.6 * px);
           const fade = p.t < p.travel ? 1 : k / (1 - p.travel / p.life);
@@ -990,11 +1331,66 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
           if (p.t < p.travel) { const g = Math.max(p.size * 2, 8 * px); ctx.globalAlpha = 0.8; ctx.drawImage(glow(p.color), hx - g, hy - g, g * 2, g * 2); }
           break;
         }
+        case 'mote': {
+          // 彗星升华喷流的冰汽团：喷出时小而亮，被甩到身后慢慢胀开、变淡
+          const s = Math.max(p.size * (0.5 + 1.3 * (1 - k)), 3 * px);
+          ctx.globalAlpha = k * k * 0.22;
+          ctx.drawImage(glow(p.color), p.x - s, p.y - s, s * 2, s * 2);
+          break;
+        }
+        case 'glint': {
+          // 航迹里的冰晶：一枚十字星，忽明忽暗地闪
+          const tw = 0.5 + 0.5 * Math.sin(p.t * 9 + p.rot * 5), s = Math.max(p.size * (0.6 + 0.4 * tw), 3 * px);
+          ctx.globalAlpha = k * (0.35 + 0.65 * tw);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(px, 1);
+          ctx.beginPath(); ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y); ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s); ctx.stroke();
+          const g = s * 0.6;
+          ctx.drawImage(glow(p.color), p.x - g, p.y - g, g * 2, g * 2);
+          break;
+        }
         case 'smoke': {
           // 爆炸后残留的一团慢慢胀开、变暗的余烬
           const s = Math.max(p.size * (0.55 + (1 - k) * 0.9), 4 * px);
           ctx.globalAlpha = k * 0.4;
           ctx.drawImage(glow(p.color), p.x - s, p.y - s, s * 2, s * 2);
+          break;
+        }
+        case 'zap':
+          // 电弧近防：一道短促的小闪电
+          if (z < 0.16) break;
+          ctx.globalAlpha = k;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(1.4, px);
+          jagged(ctx, p.x, p.y, p.x2, p.y2, 14, 7, p.seed); ctx.stroke();
+          break;
+        case 'implode':
+          // 往里收的圈：黑洞诞生、节点被吞噬
+          ctx.globalAlpha = (1 - k) * 0.9;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(p.w * (1 - k), px);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * k * k, 0, TAU); ctx.stroke();
+          break;
+        case 'stream': {
+          // 节点被抽干：一串光点从节点流向入侵建筑
+          const n = 10;
+          for (let i = 0; i < n; i++) {
+            const q = ((i / n) + (1 - k) * 2) % 1, x = p.x + (p.x2 - p.x) * q, y = p.y + (p.y2 - p.y) * q, s = Math.max(p.size * (0.5 + 0.5 * Math.sin(q * Math.PI)), 3 * px);
+            ctx.globalAlpha = k * Math.sin(q * Math.PI);
+            ctx.drawImage(glow(p.color), x - s, y - s, s * 2, s * 2);
+          }
+          break;
+        }
+        case 'fieldhit': {
+          // 力场受击：朝攻击方的那段边亮起，往两边散开
+          if (!p.u.alive) break;
+          const r = p.size, sp = 0.12 + 0.3 * (1 - k);
+          ctx.globalAlpha = k * 0.9;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(4 * k, px) * Math.max(1, r / 400);
+          ctx.beginPath(); ctx.arc(p.u.x, p.u.y, r, p.ang - sp, p.ang + sp); ctx.stroke();
+          const hx = p.u.x + Math.cos(p.ang) * r, hy = p.u.y + Math.sin(p.ang) * r, s = 30 * k + 8;
+          ctx.drawImage(glow(p.color), hx - s, hy - s, s * 2, s * 2);
           break;
         }
         case 'tracer': case 'laser':
@@ -1017,11 +1413,14 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(1, sf.a);
+      ctx.globalAlpha = Math.min(cam.reducedMotion ? 0.12 : clean ? 0.42 : 1, sf.a);
       ctx.fillStyle = sf.color;
       ctx.fillRect(0, 0, cam.vw, cam.vh);
       ctx.restore();
     }
+
+    // 净屏保留场景和特效，跳过血条、瞄准辅助与文字。
+    if (clean) return;
 
     // 血条：和舰体一样用帧间插值后的位置，否则镜头跟随时血条会相对舰体来回跳，看着像两条
     if (z > 0.3) {
@@ -1066,6 +1465,55 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       }
     }
 
+    // 选区和命令直接用同一世界变换绘制，兼容两种渲染后端。
+    if (ui.orders?.active) {
+      const { selected, box, hover, ping } = ui.orders;
+      const color = world.player.color, groups = new Set();
+      ctx.lineWidth = 1.5 * px;
+      for (const u of vis) {
+        if (!selected.has(u.id)) continue;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.arc(lerp(u.px, u.x), lerp(u.py, u.y), u.radius * SHIP_VIS + 6 * px, 0, TAU);
+        ctx.stroke();
+        if (u.squad?.role === 'player') groups.add(u.squad);
+      }
+      for (const sq of groups) {
+        const o = sq.order;
+        if (o.type === 'stop') continue;
+        const t = destination(o, world.player);
+        ctx.strokeStyle = orderColor(o.type, world.player);
+        ctx.setLineDash([6 * px, 5 * px]);
+        ctx.beginPath(); ctx.moveTo(sq.cx, sq.cy); ctx.lineTo(t.x, t.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(t.x, t.y, (o.unit?.radius || 0) + 10 * px, 0, TAU); ctx.stroke();
+      }
+      if (hover?.object) {
+        const t = hover.object;
+        ctx.strokeStyle = orderColor(hover.type,world.player);
+        ctx.beginPath(); ctx.arc(t.x,t.y,(t.radius || 0)+14*px,0,TAU); ctx.stroke();
+      }
+      if (ping) {
+        const age = (performance.now()-ping.at)/850;
+        if (age < 1) {
+          const {x,y} = ping.target;
+          ctx.strokeStyle = orderColor(ping.type,world.player);
+          ctx.globalAlpha = 1-age;
+          ctx.lineWidth = 2*px;
+          ctx.beginPath(); ctx.arc(x,y,(12+28*age)*px,0,TAU); ctx.stroke();
+          if (ping.type === 'stop') ctx.strokeRect(x-5*px,y-5*px,10*px,10*px);
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (box) {
+        const x = cam.toWorldX(Math.min(box.x1, box.x2)), y = cam.toWorldY(Math.min(box.y1, box.y2));
+        const w = Math.abs(box.x1 - box.x2) * px, h = Math.abs(box.y1 - box.y2) * px;
+        ctx.strokeStyle = ctx.fillStyle = color;
+        ctx.globalAlpha = 0.12; ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 1; ctx.strokeRect(x, y, w, h);
+      }
+    }
+
     // 屏幕空间标注
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';
@@ -1073,7 +1521,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
       // 节点类型与效果：拉得够近才写效果，远景只写名字
       ctx.font = '500 11px system-ui, -apple-system, "PingFang SC", sans-serif';
       for (const nd of world.nodes) {
-        const nx = cam.toScreenX(nd.x), ny = cam.toScreenY(nd.y) + Math.max((nd.type.captureRadius || world.cfg.nodes.radius) * z * 0.35, 20) + 12;
+        const nx = scrX(nd.x), ny = scrY(nd.y) + Math.max((nd.type.captureRadius || world.cfg.nodes.radius) * z * 0.35, 20) + 12;
         if (nx < -80 || nx > cam.vw + 80 || ny < -20 || ny > cam.vh + 20) continue;
         ctx.fillStyle = nd.owner >= 0 ? palette[nd.owner].color : '#8c98b4';
         ctx.globalAlpha = nd.owner >= 0 ? 0.95 : 0.7;
@@ -1085,7 +1533,7 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     // 彗星预告：入口处倒计时；入口在画面外时贴着画面边缘、指向它的方向
     if (comet && cs < 0) {
       const n = Math.ceil(-cs / comet.speed);
-      let sx = cam.toScreenX(comet.ex), sy = cam.toScreenY(comet.ey);
+      let sx = scrX(comet.ex), sy = scrY(comet.ey);
       const m = 56, cx = cam.vw / 2, cy = cam.vh / 2;
       const out = sx < m || sx > cam.vw - m || sy < m || sy > cam.vh - m;
       if (out) {
@@ -1109,8 +1557,9 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     }
     for (const F of world.factions) {
       if (F.invader) continue;
-      const h = F.home;
-      const hx = cam.toScreenX(lerp(h.px, h.x)), hy = cam.toScreenY(lerp(h.py, h.y));
+      // 母星被毁后单位不再随星球公转，名字和流亡状态要跟着还在公转的星球本体（遗址）走
+      const h = F.home, at = h.alive ? h : F.body;
+      const hx = scrX(lerp(at.px, at.x)), hy = scrY(lerp(at.py, at.y));
       if (hx < -100 || hx > cam.vw + 100 || hy < -100 || hy > cam.vh + 100) continue;
       const top = hy - h.radius * z - 14;
       ctx.font = '600 12px system-ui, -apple-system, "PingFang SC", sans-serif';
@@ -1139,6 +1588,6 @@ export function createRenderer(canvas, { backend = 'webgl' } = {}) {
     get meshOn() { return meshOn; },
     // 切换完整 3D 模型 / 几何图形；单位上缓存的模型在关掉时不会被读，再打开直接复用。
     // 画不了 3D 的后端（原生 Canvas 2D）什么也不做，也不改存下的偏好——否则在这里按一下 G，换回 WebGL 后就成了几何图形
-    setMesh(on) { if (!canMesh) return false; meshOn = !!on; saveMeshPref(meshOn); return meshOn; },
+    setMesh(on, persist = true) { if (!canMesh) return false; meshOn = !!on; if(persist)saveMeshPref(meshOn); return meshOn; },
   };
 }

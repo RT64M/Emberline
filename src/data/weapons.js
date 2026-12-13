@@ -32,6 +32,17 @@ export const WEAPONS = {
   rocket: { name: { zh: '火箭巢', en: 'Rocket Pod' }, kind: 'shell', range: 480, cd: 4.2, burst: 3, burstGap: 0.12, dmg: 26, speed: 640, spread: 0.07, turn: 3, targets: ['M', 'L', 'X'], pierce: 10, size: 1.8 },
   chaingun: { name: { zh: '链炮', en: 'Chaingun' }, kind: 'pd', range: 400, cd: 0.28, dmg: 7, acc: 0.36, accShip: 0.65, turn: 7, targets: ['P', 'S'] },
 
+  // ── 深渊（外敌入侵的入侵者，见 data/endgames.js）：能量电弧与引力 ──
+  // arc：电弧（画面画成折线闪电）；conductor：打在被引力缠绕的敌舰（导体）上的伤害倍率
+  // chain：命中后跳向附近的敌人，jumps 跳、每跳 range 内、伤害乘 falloff；conductor.range / extra 见 sim/systems/weapons.js 的 chain
+  // well：落点张开引力场（sim/systems/gravity.js），r 半径、pull 拉力、dps 场内持续伤害、slow 减速、life 秒；collapse 到期坍缩爆炸。不能秒杀
+  fel_arc: { name: { zh: '邪能电弧', en: 'Fel Arc' }, kind: 'beam', range: 300, cd: 0.45, dmg: 11, turn: 5, targets: ['S', 'M', 'L', 'X'], pierce: 3, width: 1.3, arc: true, conductor: 1.5 },
+  chain_arc: { name: { zh: '连锁电弧', en: 'Chain Arc' }, kind: 'beam', range: 440, cd: 1.6, dmg: 50, turn: 2.4, targets: ['M', 'S', 'L', 'X'], pierce: 8, width: 2.2, arc: true,
+    chain: { jumps: 2, range: 230, falloff: 0.65, conductor: { range: 2, extra: 2 } } },
+  grav_well: { name: { zh: '引力井', en: 'Gravity Well' }, kind: 'shell', range: 900, cd: 4.2, dmg: 40, speed: 520, spread: 0.03, turn: 1.2, targets: ['L', 'M', 'X', 'S'], pierce: 10, size: 3.2,
+    well: { r: 230, pull: 70, dps: 24, slow: 0.45, life: 4.5, edge: 0.35 } },
+  arc_pd: { name: { zh: '电弧近防', en: 'Arc Defense' }, kind: 'pd', range: 380, cd: 0.4, dmg: 8, acc: 0.38, accShip: 0.45, turn: 7, targets: ['P', 'S'], arc: true },
+
   // 旗舰提早登场后控制单次爆发与持续输出，保留四种主武器的射程和弹道差别。
   // ── 旗舰主武器：每个势力一件，威力远超常规武器，冷却也长 ──
   // super：旗舰主武器标记，开火与命中事件据此带上 sup，表现层给它单独的特效
@@ -45,6 +56,9 @@ export const WEAPONS = {
     judge: { valueRef: 260, minWorth: 0.55, holdMax: 3, lookahead: 1.25, dodge: 0.5, splash: 0.5 } },
   devour_beam: { name: { zh: '噬灭洪流', en: 'Devouring Torrent' }, kind: 'beam', range: 1050, cd: 6, dmg: 490, turn: 0.7, targets: ['L', 'X', 'M'], pierce: 50, width: 8, super: true,
     judge: { valueRef: 220, minWorth: 0.5, holdMax: 2, lookahead: 1.3, dodge: 0, splash: 0 } },
+  singularity: { name: { zh: '奇点坍缩', en: 'Singularity' }, kind: 'shell', range: 1150, cd: 9, dmg: 160, speed: 700, spread: 0.01, turn: 0.6, targets: ['L', 'X', 'M'], pierce: 50, size: 6, super: true,
+    well: { r: 420, pull: 150, dps: 60, slow: 0.6, life: 2.2, edge: 0.4, collapse: { blast: 300, dmg: 420 } },
+    judge: { valueRef: 240, minWorth: 0.5, holdMax: 3, lookahead: 1.25, dodge: 0.4, splash: 0.7 } },
   sun_lance: { name: { zh: '日耀晶矛', en: 'Solar Lance' }, kind: 'beam', range: 1700, cd: 9, dmg: 550, turn: 0.45, targets: ['L', 'X', 'M'], pierce: 70, width: 9, super: true,
     judge: { valueRef: 260, minWorth: 0.55, holdMax: 3, lookahead: 1.25, dodge: 0, splash: 0 } },
   doom_torpedo: { name: { zh: '灭世鱼雷', en: 'Doomsday Torpedo' }, kind: 'missile', range: 2800, cd: 15.5, dmg: 825, speed: 275, accel: 125, hp: 115, turnRate: 0.65, overload: 130, life: 16, blast: 170, targets: ['X', 'L'], pierce: 80, size: 6.5, super: true,
