@@ -6,9 +6,18 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 
 const zh = {
   player: {
+    watchAll:'全托管观战', watchHint:'交给 AI 并进入观战。按 P 或点时钟返回指挥舱。', backDeck:'返回指挥舱 (P)',
+    assist:'AI 托管', manual:'手动', manage:'科研与建造', level:'强度', activeAI:n=>'托管 '+n+' 艘',
+    roles:{
+      economy:['经济','科研预算与建造','自动分配科研经费并安排生产，仍可手动下单。关闭后恢复原预算和建造设置。'],
+      strategy:['战略','全军目标与派遣','接手现有舰队和新舰。手动下令可单独接管，关闭时受托舰队停舰。'],
+      tactics:['战术','接敌、机动与撤修','可单独开启。战略交给 AI 的舰队会锁定战术托管，收回战略后可调整。'],
+    },
+    coverage:(n,total)=>'AI 派遣 '+n+' / '+total+' 艘', linked:'随战略', shipOnly:'仅自动建造',
+    prepare:'可先下单或部署舰队。全托管后，按 P 或点时钟返回指挥舱。', openDesk:'指挥舱', assignFleet:'托管本队战略与战术', combatOnly:'AI 战术',
     title: '玩家指挥', selected: n => '选中 ' + n + ' 艘', all: '全选', stop: '停舰', home: '回防', clear: '取消',
     auto: '自动建造', shop: '手动下单', research: '补足科研', charge: '充能', industry: '建造', idle: '待命',
-    split:'拆分舰队', delegate:'交给 AI', take:'收回指挥', ai:'AI 指挥', control:'交给 AI / 收回指挥',
+    split:'拆分舰队', delegate:'托管选区', take:'收回指挥', ai:'AI 指挥', control:'托管选区 / 收回指挥',
     splitHint:'整队平分，部分另编。下令即接管。', cannotSplit:'请选择同一队中的舰船，原队须至少两艘',
     splitDone:n => '已分出 ' + n + ' 艘 · 已选中新队', delegated:n => n + ' 艘由 AI 指挥', taken:n => '已接管 ' + n + ' 艘 · 原地停舰',
     defend:'防守', intercept:'拦截', deny:'封锁', hold:'待命',
@@ -17,7 +26,7 @@ const zh = {
     hint: '左键框选 · Shift 加选 · 右键移动 / 占点 / 集火',
     base:'母星', focus:'定位', zoomIn:'放大', zoomOut:'缩小', fleet:'舰队', reserve:'集结待命', dock:'指挥舱',
     economy:'经济', strategy:'战略', box:'框选', add:'加选', you:'你', keys:'快捷键', close:'关闭',
-    pan:'WASD / 方向键平移 · Shift 加速 · 右键拖动 · 滚轮缩放',
+    pan:'鼠标移到屏幕边缘或按住中键、右键拖动 · 滚轮缩放 · WASD / 方向键平移 · Shift 加速',
     touchPan:'单指拖动平移 · 双指缩放 · 长按拖动框选',
     brief:'部署阶段', planning:'已暂停 · 仍可移动视角和下令', balance:'资金分配',
     short:n => '差 ' + n, placed:'已下单', empty:'请先选择己舰', invalid:'目标已失效', alert:'母星受袭 · 定位',
@@ -59,11 +68,11 @@ const zh = {
   comet: { eta: (n) => `彗星 ${n}`, dirs: ['东', '东南', '南', '西南', '西', '西北', '北', '东北'] },
   // 终局机制（data/endgames.js）：右上角规则栏、卡片状态、播报、横幅、结算页
   eg: {
-    rule: '本局终局',
+    rule: '本局终局', basicRule: '低档终局',
     text: {
-      classic: () => '只有终局决战',
+      classic: (d) => d.basicPace ? mmss(d.startAt) + ' 终局决战' : '只有终局决战',
       core: (d) => `${mmss(d.openAt)} 中心升起星核，圈内只有一方时它的进度上涨，先占满者获胜`,
-      invasion: (d) => `${mmss(d.vanguard.at)} 起深渊先遣队从最弱的一家开始逐家骚扰（一股比一股强，攻不下建筑）；${mmss(d.arriveAt)} 中心撕开黑洞，散去后深渊军团现身，全场停火联手迎敌；按击毁得分排名，打到一方全灭为止`,
+      invasion: (d) => d.partialCredit ? mmss(d.vanguard.at) + ' 先遣队来袭，' + mmss(d.arriveAt + d.rift.life) + ' 全场联防，按贡献排名' : `${mmss(d.vanguard.at)} 起深渊先遣队从最弱的一家开始逐家骚扰（一股比一股强，攻不下建筑）；${mmss(d.arriveAt)} 中心撕开黑洞，散去后深渊军团现身，全场停火联手迎敌；按击毁得分排名，打到一方全灭为止`,
     },
     coreIn: (n) => `星核 ${mmss(n)} 后升起`, coreHeld: '星核争夺中', coreFrozen: '星核 冻结（多方在圈内）', coreEmpty: '星核 无人占领',
     // Lv6 终极武器（势力卡状态行）
@@ -136,6 +145,15 @@ const zh = {
 
 const en = {
   player: {
+    watchAll:'Spectate', watchHint:'Delegate everything. Press P or click the clock to reopen command.', backDeck:'Reopen command (P)',
+    assist:'AI control', manual:'Manual', manage:'R&D & production', level:'Level', activeAI:n=>'AI · '+n,
+    roles:{
+      economy:['Economy','Research & builds','Automate research spending and production. Manual orders stay available. Switch off to restore your settings.'],
+      strategy:['Strategy','All fleet objectives','Assign all fleets and new ships. Orders take individual ships back. Switching off stops delegated fleets.'],
+      tactics:['Tactics','Combat maneuvers','Can run independently. Delegating strategy locks tactics on until you reclaim the fleet.'],
+    },
+    coverage:(n,total)=>'AI · '+n+' / '+total+' ships', linked:'Linked', shipOnly:'Auto-build only',
+    prepare:'Queue ships or deploy fleets. After delegating, press P or tap the clock to return.', openDesk:'Deck', assignFleet:'Delegate this fleet’s strategy and tactics', combatOnly:'AI tactics',
     title: 'Command', selected: n => n + ' selected', all: 'All', stop: 'Stop', home: 'Recall', clear: 'Clear',
     auto: 'Auto-build', shop: 'Orders', research: 'Fund research', charge: 'Recharge', industry: 'Industry', idle: 'Ready',
     split:'Split fleet', delegate:'Give to AI', take:'Take over', ai:'AI control', control:'Give to AI / Take over',
@@ -147,7 +165,7 @@ const en = {
     hint: 'Drag to select · Shift to add · Right-click to move, capture or focus',
     base:'Home', focus:'Center', zoomIn:'Zoom in', zoomOut:'Zoom out', fleet:'Fleet', reserve:'Reserve', dock:'Command deck',
     economy:'Budget', strategy:'Strategic', box:'Box', add:'Add', you:'You', keys:'Shortcuts', close:'Close',
-    pan:'WASD / arrows to pan · Shift to speed up · Right-drag to pan · Wheel to zoom',
+    pan:'Pan at screen edges, drag with middle/right button or use WASD / arrows · Shift to speed up · Wheel to zoom',
     touchPan:'Drag to pan · Pinch to zoom · Hold and drag to select',
     brief:'Deployment', planning:'Paused · Pan and issue orders', balance:'Allocation',
     short:n => 'Short ' + n, placed:'Ordered', empty:'Select friendly ships first', invalid:'Invalid target', alert:'Home under attack · Center',
@@ -187,11 +205,11 @@ const en = {
   endless: { rule: 'Endless', name: 'Standing aid', or: ', or ', note: (n) => `Any one condition · never to the strongest · repeats every ${n}s` },
   comet: { eta: (n) => `COMET ${n}`, dirs: ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'] },
   eg: {
-    rule: 'Endgame',
+    rule: 'Endgame', basicRule: 'Low · Endgame',
     text: {
-      classic: () => 'Final battle only',
+      classic: (d) => d.basicPace ? 'Final battle at ' + mmss(d.startAt) : 'Final battle only',
       core: (d) => `A core rises at the center at ${mmss(d.openAt)}; it fills for whoever holds it alone — first to fill wins`,
-      invasion: (d) => `From ${mmss(d.vanguard.at)} Abyssal raiders hit each side in turn, weakest first and each wave stronger (they can't take structures); at ${mmss(d.arriveAt)} a black hole tears open the center and the Legion emerges — all sides cease fire and fight it together, ranked by kill score, to the last ship`,
+      invasion: (d) => d.partialCredit ? 'Raiders at ' + mmss(d.vanguard.at) + ', truce at ' + mmss(d.arriveAt + d.rift.life) + ', ranked by contribution' : `From ${mmss(d.vanguard.at)} Abyssal raiders hit each side in turn, weakest first and each wave stronger (they can't take structures); at ${mmss(d.arriveAt)} a black hole tears open the center and the Legion emerges — all sides cease fire and fight it together, ranked by kill score, to the last ship`,
     },
     coreIn: (n) => `Core rises in ${mmss(n)}`, coreHeld: 'Core contested', coreFrozen: 'Core frozen (rivals inside)', coreEmpty: 'Core unheld',
     swBuilding: (w, p) => `${w} building ${p}%`, swCharging: (w, p, n) => `${w} ${p}% · ${n}s`, swReady: (w) => `${w} ready`, swAiming: (w, n) => `${w} locked · firing in ${n}s`,

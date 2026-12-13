@@ -1,4 +1,5 @@
 // 中档专属。高级、Ultra、挑战模板和玩家辅助仍使用原生 default 回调。
+import { autoTarget } from '../../control.js';
 import standard from './default/index.js';
 import { cruiseFactor, hostileStrength } from '../kit.js';
 import { hypot } from '../../math.js';
@@ -6,7 +7,7 @@ import { hypot } from '../../math.js';
 function swarmDuel(w, F) {
   // 蜂群内战沿用集结防守，避免开局同时分散工蜂和抽走补员经费。只看公开阵营。
   return w.sides === 2 && F.id === 'veil' && w.factions[1 - F.idx].id !== 'veil' &&
-    w.player !== F && !F.exile && !w.finale;
+    !F.exile && !w.finale;
 }
 
 function economy(w, F) {
@@ -27,7 +28,7 @@ function prepare(w, F) {
   // 工蜂按当前距离分头占点，受压时只留一只。舰载机和被召回的分队服从原命令。
   const limit = F.ai.threat > F.ai.homeStr ? 1 : 3;
   const drones = w.units.filter(u => u.alive && u.f === F.idx && u.defId === 'veil_drone' &&
-    u.value && !u.hangarParent && !u.squad?.recalled && u.ai.state !== 'retreat' && u.ai.state !== 'recover');
+    u.value && autoTarget(F,u.squad) && !u.hangarParent && !u.squad?.recalled && u.ai.state !== 'retreat' && u.ai.state !== 'recover');
   if (!drones.length) return;
   const sites = w.nodes.filter(n => !n.dead && n.owner !== F.idx && !n.contested &&
     hostileStrength(w, n.x, n.y, 800, F.idx) < 60);
@@ -48,7 +49,7 @@ function prepare(w, F) {
 function ship(w, u, F) {
   standard.combat.ship(w, u, F);
   const n = F.ai.foragers?.get(u);
-  if (!n || !swarmDuel(w, F) || n.dead || n.owner === F.idx || w.nodesFrozen ||
+  if (!n || !autoTarget(F,u.squad) || !swarmDuel(w, F) || n.dead || n.owner === F.idx || w.nodesFrozen ||
       w.core?.warned || u.squad?.recalled || u.ai.state === 'retreat' || u.ai.state === 'recover') return;
   const c = u.ctl;
   c.x = n.x;

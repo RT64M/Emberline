@@ -24,7 +24,8 @@ export function loadMeshPref() {
 }
 
 export function saveMeshPref(on) {
-  once = null;
+  // 即使浏览器禁止写入 localStorage，也让本页对局沿用刚在菜单里选的画面。
+  once = !!on;
   try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* 存不了就只在本次生效 */ }
 }
 

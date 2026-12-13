@@ -44,6 +44,7 @@ b { font-weight: 600; }
 .card .eco em { font-style: normal; font-size: 9px; color: var(--faint); letter-spacing: 0.08em; }
 .card .eco .cr { font-variant-numeric: tabular-nums; font-size: 15px; color: #ffd98a; display: inline-block; transform-origin: left center; }
 .card .eco .cr.bump { animation: bump 0.32s ease-out; }
+.card .eco .cr.bump-again { animation: bump-again 0.32s ease-out; }
 .card .eco .in { font-variant-numeric: tabular-nums; font-size: 11px; color: #8fd9a0; }
 .card .eco .in small { font-size: inherit; }
 .card .eco .pops { flex: 1; min-width: 0; overflow: hidden; }
@@ -51,6 +52,7 @@ b { font-weight: 600; }
 .card .eco .pops i.out { opacity: 0; }
 .card .eco .pops u { text-decoration: none; font-weight: 400; font-size: 11px; color: #c9b2ad; }
 @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.35); color: #ff8f7a; } 100% { transform: scale(1); } }
+@keyframes bump-again { 0% { transform: scale(1); } 30% { transform: scale(1.35); color: #ff8f7a; } 100% { transform: scale(1); } }
 @keyframes pop { 0% { opacity: 0; transform: translateY(7px); } 100% { opacity: 1; transform: translateY(0); } }
 .card .stance { margin-top: 5px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .tech { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 10px; color: var(--faint); white-space: nowrap; }
@@ -58,6 +60,7 @@ b { font-weight: 600; }
 .card .tech .tk.lab { color: #9fc4ff; }
 .card .tech .rf { flex: none; color: #8fe0a8; }
 .card .tech .rf.used { color: var(--faint); }
+.meta .lvl { margin-top: 6px; }
 .meta .rule { margin-top: 10px; max-width: 150px; margin-left: auto; }
 .meta .rule b { color: #8fe0a8; }
 .meta .rule i { display: block; font-style: normal; font-size: 10px; color: var(--faint); line-height: 1.35; }
@@ -343,7 +346,7 @@ body:has(#hud.clean .cinema-dock.idle) #stage:not(:active) { cursor: none; }
 /* 强调所属势力，保持原有布局、热区和响应式断点。 */
 #hud .card { background:linear-gradient(116deg,color-mix(in srgb,var(--c) 11%,transparent),transparent 70%),var(--panel);box-shadow:0 4px 16px #0206174d }
 #hud .card.owned { box-shadow:inset 0 0 18px color-mix(in srgb,var(--c) 15%,transparent),0 0 8px #0005 }
-#hud .controls,#hud .follow,#hud .cmd .glass { box-shadow:0 12px 30px #01061366,inset 0 1px #e6f4ff0d; background:linear-gradient(150deg,#152238ef,#070f1ef0 76%);border-color:#9bbdec3d }
+#hud .controls,#hud .follow { box-shadow:0 12px 30px #01061366,inset 0 1px #e6f4ff0d; background:linear-gradient(150deg,#152238ef,#070f1ef0 76%);border-color:#9bbdec3d }
 #hud .feed .item { background:linear-gradient(100deg,#101d32ea,#071120bd);border-left:2px solid #7493bd }
 #hud .feed .item.go { border-left-color:#f6b478 }
 #hud .brand .t { font-weight:500; color:#ffeddc;text-shadow:0 0 14px #fcb88040 }
@@ -353,3 +356,6 @@ body:has(#hud.clean .cinema-dock.idle) #stage:not(:active) { cursor: none; }
 @media (prefers-reduced-motion: reduce){
   #shell *,#hud * { animation-duration:.01ms!important;transition-duration:.01ms!important }
 }
+
+/* 持续掉帧时避免重复采样动态战场，保留面板与文字。 */
+#hud.low-cost * { backdrop-filter: none; }

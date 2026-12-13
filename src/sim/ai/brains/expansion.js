@@ -1,4 +1,5 @@
 // 快舰各领一个任务。只改变本席的飞行指令，集火、碰撞和占领仍由原系统判定。
+import { autoTarget } from '../../control.js';
 import { cruiseFactor, hostileStrength, interceptOrbit } from '../kit.js';
 import { hypot } from '../../math.js';
 
@@ -6,7 +7,7 @@ export function assignRoutes(w,F,limit,priority=1) {
   const ai=F.ai;
   const previous=ai.routes;
   const routes=ai.routes=new Map();
-  if (F===w.player || w.finale || w.nodesFrozen || w.core?.warned ||
+  if (w.finale || w.nodesFrozen || w.core?.warned ||
       F.siege.active || ai.threat>ai.homeStr+200 || ai.forecast.guard>0.5) return;
   const targets=[];
   for (const n of w.nodes) {
@@ -18,7 +19,7 @@ export function assignRoutes(w,F,limit,priority=1) {
     targets.push({n,value:benefit*(n.owner>=0?1.4:1)/(1+danger/35)});
   }
   const scouts=w.units.filter(u=>u.f===F.idx && u.alive && !u.isStructure && u.value &&
-    u.cls==='S' && u.ai.state!=='retreat' && !u.squad?.recalled);
+    u.cls==='S' && autoTarget(F,u.squad) && u.ai.state!=='retreat' && !u.squad?.recalled);
   scouts.sort((a,b)=>Number(previous?.has(b)??false)-Number(previous?.has(a)??false) ||
     b.def.speed-a.def.speed || a.id-b.id);
   const ahead={};
@@ -40,7 +41,7 @@ export function assignRoutes(w,F,limit,priority=1) {
 
 export function steerScout(w,u,F) {
   const n=F.ai.routes?.get(u);
-  if (!n || n.dead || n.owner===F.idx || F.exile || w.nodesFrozen || w.finale ||
+  if (!n || !autoTarget(F,u.squad) || n.dead || n.owner===F.idx || F.exile || w.nodesFrozen || w.finale ||
       u.ai.state==='retreat' || u.squad?.recalled) return;
   const c=u.ctl, d=hypot(n.x-u.x,n.y-u.y);
   c.face=NaN;

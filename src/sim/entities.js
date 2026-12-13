@@ -13,7 +13,7 @@ export function createUnit(world, defId, f, x, y, rot = 0) {
     isHome: !!def.isHome, isStructure: def.cls === 'X',
     alive: true, lastHit: -99, born: world.time,
     squad: null, doom: 0, building: null, slot: -1, ward: 0, wardUntil: 0,
-    ctl: { x, y, speed: 0, face: NaN },
+    ctl: { x, y, speed: 0, face: NaN, aim: NaN },
     fire: { focusId: null, order: null, wait: null },
     hangarParent: null,
     ai: { state: 'idle', t: 0, focus: null, ox: 0, oy: 0 },

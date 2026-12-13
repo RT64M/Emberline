@@ -1,4 +1,4 @@
-// 全局数值。逻辑里不写死数字，统一从这里读；运行时可经 data/index.js 的 applyOverrides 覆盖。
+// 全局平衡参数由 data/index.js 在初始化后锁定。
 export const BALANCE = {
   tickRate: 30,
   factionStagger: 7,        // 分势力错开的 tick 数；世界告警与 AI 思考各有独立周期
@@ -41,6 +41,17 @@ export const BALANCE = {
     radius: 180,            // 占领范围：舰船进到这个圈里才算数；个别类型可在 nodes.js 用 captureRadius 覆盖
     captureTime: 12,        // 单舰占领秒数；多舰加速，封顶 4 倍
     refitTime: 8,           // 有势力版本的节点建筑易手后，新主人隔多久开始改建
+  },
+
+  motion: {
+    // 独立朝向下，侧推和倒推的推力、极速相对常速正推的比例。舰体同名字段优先。
+    byTier: {
+      small:    { strafe: 0.75, reverse: 0.60 },
+      medium:   { strafe: 0.60, reverse: 0.45 },
+      large:    { strafe: 0.45, reverse: 0.32 },
+      capital:  { strafe: 0.32, reverse: 0.24 },
+      flagship: { strafe: 0.25, reverse: 0.18 },
+    },
   },
 
   sensors: {

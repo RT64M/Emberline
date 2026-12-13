@@ -1,5 +1,6 @@
 // 界面：势力卡、实力对比条、事件播报、流速控制、单舰跟随面板、横幅、结算页。
 import { T } from './i18n.js';
+import { S } from '../shell/text.js';
 import { tr } from '../i18n/lang.js';
 import { playerPanel } from './player.js';
 import { createMinimap } from './minimap.js';
@@ -114,7 +115,7 @@ export function createHud(root, cam, director, app) {
   window.addEventListener('pointerdown', reveal, { passive: true });
   window.addEventListener('keydown', reveal);
   function clean(active) {
-    app.clean = active && !app.world.player && !app.endShown;
+    app.clean = active && !app.orders && !app.endShown;
     director.setClean(app.clean);
     root.classList.toggle('clean', app.clean);
     reveal();
@@ -135,16 +136,32 @@ export function createHud(root, cam, director, app) {
   let command = null, mapDt = 0;
   let world = null, egEl = null, cardEls = [], balEls = [], acc = 0, bannerT = 0, followKey = null, wRows = [];
 
+  // 切换指挥席时保留同一批卡片、花费跳字、事件记录和时间轴。
+  function setMode(initial = false) {
+    const active = !!app.orders, canReturn = !active && !!world.player;
+    root.classList.toggle('commanding', active);
+    root.classList.remove('watching');
+    clean(app.clean);
+    if (active) command ??= playerPanel(root, app, director, onEvents, egCard);
+    app.command = active ? command : null;
+    app.command?.reset(world);
+    help.textContent = active ? T.player.hint : T.help;
+    cardEls.forEach(({c}, i) => c.classList.toggle('owned', active && world.player.idx === i));
+    for (const rule of meta.querySelectorAll('.rule')) {
+      rule.dataset.originalTitle ??= rule.title;
+      rule.title = active ? [...rule.querySelectorAll('i:not(.egs)')].map(i=>i.textContent).join(' · ')
+        : rule.dataset.originalTitle;
+    }
+    clock.onclick = canReturn ? () => app.commandSeat() : null;
+    clock.title = canReturn ? T.player.backDeck : '';
+    clock.style.cursor = canReturn ? 'pointer' : '';
+    if (!active && (initial || !world.tick)) say(T.banner.start(sides(world).map(nm)), 3.5);
+    refresh(0, true);
+    measure();
+  }
+
   function setWorld(w) {
     world = w;
-    root.classList.toggle('commanding', !!w.player);
-    clean(app.clean);
-    if (w.player) {
-      command ??= playerPanel(root, app, director, onEvents, egCard);
-      app.command = command;
-      command.reset(w);
-    }
-    help.textContent = w.player ? T.player.hint : T.help;
     cards.innerHTML = '';
     balance.innerHTML = '';
     feed.innerHTML = '';
@@ -155,14 +172,13 @@ export function createHud(root, cam, director, app) {
     cardEls = sides(w).map((F) => {
       const c = el('div', 'card');
       c.style.setProperty('--c', F.color);
-      c.classList.toggle('owned', F === world.player);
       c.innerHTML = `<div class="hd"><span class="nm"><span class="nf">${nm(F)}</span><span class="ns">${tr(F.short)}</span><b class="lv"></b></span><span class="mo">${tr(F.def.motto)}</span></div>
         <div class="bar"><i class="hp"></i></div>
         <div class="row"><span><em>${T.strength}</em><b class="st"></b></span><span><em>${T.ships}</em><b class="sh"></b></span><span><em>${T.facilities}</em><b class="fa"></b></span><span><em>${T.nodes}</em><b class="nd"></b></span></div>
         <div class="eco"><em>${T.credits}</em><b class="cr"></b><span class="in"></span><span class="pops"></span></div>
         <div class="stance"></div>
         <div class="tech"><span class="tk"></span><span class="rf"></span></div>`;
-      c.onclick = () => { if (w.player) return app.camera.glideTo(F.home.alive ? F.home : F.body); director.setManual(); cam.x = F.home.x; cam.y = F.home.y; cam.zoom = Math.max(cam.zoom, 0.5); };
+      c.onclick = () => { if (app.orders) return app.camera.glideTo(F.home.alive ? F.home : F.body); director.setManual(); cam.x = F.home.x; cam.y = F.home.y; cam.zoom = Math.max(cam.zoom, 0.5); };
       cards.append(c);
       const q = (s) => c.querySelector(s);
       return { c, hp: q('.hp'), st: q('.st'), sh: q('.sh'), fa: q('.fa'), nd: q('.nd'), in: q('.in'), cr: q('.cr'), pops: q('.pops'), queue: [], popAge: 99, tk: q('.tk'), rf: q('.rf'), lv: q('.lv'), stance: q('.stance') };
@@ -170,20 +186,15 @@ export function createHud(root, cam, director, app) {
     balEls = sides(w).map((F) => { const i = el('i'); i.style.background = F.color; balance.append(i); return i; });
     // 增援条件全场通用，直接公开给观众；无间断模式把常驻的几条都列出来
     const ec = w.endless && w.cfg.endless;
-    meta.innerHTML = `<span>${T.seed}</span><b>${w.seed}</b>` + (ec
+    // 各席 AI 档位：通常全场一致；混档（复盘链接、挑战赛）时逐个列出
+    const levels = [...new Set(sides(w).map((F) => F.brain.level || F.brain.id))].map((id) => S.setup.levels[id] || id).join(' / ');
+    meta.innerHTML = `<span>${T.seed}</span><b>${w.seed}</b><div class="lvl"><span>${S.setup.strength}</span><b>${levels}</b></div>` + (ec
       ? `<div class="rule" title="${T.endless.note(ec.cooldown)}"><span>${T.endless.rule}</span><b>${T.endless.name}</b><i>${Object.values(w.reinforce.conds).map((c) => tr(c.text)).join(T.endless.or)}</i></div>`
       : `<div class="rule" title="${T.reinforce.note}"><span>${T.reinforce.rule}</span><b>${tr(w.reinforce.cond.name)}</b><i>${tr(w.reinforce.cond.text)}</i><i>${T.reinforce.note}</i></div>`)
-      + (w.endless ? '' : `<div class="rule eg"><span>${T.eg.rule}</span><b>${tr(w.endgame.def.name)}</b><i>${T.eg.text[w.endgame.id](w.endgame.def)}</i><i class="egs"></i></div>`);
-    if (w.player) {
-      for (const rule of meta.querySelectorAll('.rule')) {
-        rule.title = [...rule.querySelectorAll('i:not(.egs)')].map(i=>i.textContent).join(' · ');
-      }
-    }
+      + (w.endless ? '' : `<div class="rule eg"><span>${w.endgame.def.basicPace ? T.eg.basicRule : T.eg.rule}</span><b>${tr(w.endgame.def.name)}</b><i>${T.eg.text[w.endgame.id](w.endgame.def)}</i><i class="egs"></i></div>`);
     egEl = meta.querySelector('.egs');
     banner.classList.remove('show');
-    if (!w.player) say(T.banner.start(sides(w).map(nm)), 3.5);
-    refresh(0, true);
-    measure();
+    setMode(true);
   }
 
   function say(text, secs = 4, color) {
@@ -213,7 +224,7 @@ export function createHud(root, cam, director, app) {
     if (!u && at.u?.alive && at.u.mobile) u = at.u;
     app.camera.reset();
     if (u) { director.followUnit(u); return; }
-    if (world.player) return app.camera.glideTo(at.u?.alive ? at.u : at);
+    if (app.orders) return app.camera.glideTo(at.u?.alive ? at.u : at);
     director.setManual();
     const p = at.u?.alive ? at.u : at;
     cam.x = p.x; cam.y = p.y; cam.zoom = Math.max(cam.zoom, 0.5);
@@ -222,10 +233,8 @@ export function createHud(root, cam, director, app) {
   // 每笔花费：存量数字立刻更新并跳一下，旁边飘出一个「−金额」
   function spend(e) {
     const c = cardEls[e.f];
-    c.cr.textContent = Math.floor(world.factions[e.f].credits);
-    c.cr.classList.remove('bump');
-    void c.cr.offsetWidth;   // 强制重排，让动画能连续重放
-    c.cr.classList.add('bump');
+    // 高倍速下同帧可能出现多笔花费。逐笔排队，余额与动画在下一次绘制前只更新一次。
+    c.spent = true;
     // 跳字排队：一次只显示一条，见 tickPops
     c.queue.push(`−${Math.round(e.amount)} <u>${e.what.tech ? `${T.tech.lab} ${T.tier[e.what.tech]}` : tr(e.what)}</u>`);
     if (c.queue.length > POP.maxQueue) c.queue.shift();
@@ -233,7 +242,15 @@ export function createHud(root, cam, director, app) {
 
   // 花费跳字一次只显示一条：新的把旧的顶走，但每条至少停留 POP.min 秒；没有新的则停到 POP.max 秒后淡出。
   function tickPops(dt) {
-    for (const c of cardEls) {
+    for (let i = 0; i < cardEls.length; i++) {
+      const c = cardEls[i];
+      if (c.spent) {
+        c.spent = false;
+        text(c.cr, Math.floor(world.factions[i].credits));
+        // 切换同一动效的两个名字，无需强制同步布局。
+        const first = c.cr.classList.toggle('bump');
+        c.cr.classList.toggle('bump-again', !first);
+      }
       c.popAge += dt;
       if (c.queue.length && c.popAge >= POP.min) {
         c.pops.innerHTML = '';
@@ -337,6 +354,19 @@ export function createHud(root, cam, director, app) {
     }
   }
 
+  // 卡片内容只由这里写入；跳过不变的字段，特别是需要重新解析的富文本。
+  const markup = new WeakMap();
+  function html(el, value) {
+    if (markup.has(el) && markup.get(el) === value) return;
+    el.innerHTML = value;
+    markup.set(el, value);
+  }
+  function text(el, value) {
+    if (!markup.has(el) && el.textContent === String(value)) return;
+    markup.delete(el);
+    el.textContent = value;
+  }
+
   function refresh(realDt, force) {
     if (!world) return;
     tickPops(realDt);
@@ -345,8 +375,8 @@ export function createHud(root, cam, director, app) {
     mapDt += realDt;
     if (force || mapDt >= 1/30) {
       mapDt = 0;
-      minimap.draw(world);
-      command?.pointer();
+      if (!app.clean) minimap.draw(world);
+      app.command?.pointer();
     }
     acc += realDt;
     if (!force && acc < 0.2) return;
@@ -358,38 +388,39 @@ export function createHud(root, cam, director, app) {
       const c = cardEls[i];
       c.c.classList.toggle('dead', !F.alive);
       c.hp.style.width = (F.alive && !F.exile ? (F.home.hp / F.home.maxHp) * 100 : 0) + '%';
-      c.st.textContent = Math.round(F.strength);
-      c.sh.textContent = F.ships;
+      text(c.st, Math.round(F.strength));
+      text(c.sh, F.ships);
       // 有锻炉加成时把建造倍率跟在设施数后面
-      c.fa.innerHTML = F.facs.length + (F.buildMul > 1.001 ? ` <small>×${F.buildMul.toFixed(2)}</small>` : '');
-      c.nd.textContent = F.nodes;
-      c.cr.textContent = Math.floor(F.credits);
-      c.in.innerHTML = F.alive && (!world.player || world.tick) ? `+${F.income.toFixed(1)}<small>${T.perSec}</small>` : '';   // 单位单独包一层，迷你卡窄时可以省掉
-      if (!F.alive) c.stance.innerHTML = T.eliminated;
-      else if (F.exile) c.stance.innerHTML = T.exile(Math.floor(F.exile.progress * 100), Math.max(0, Math.ceil(F.exile.until - world.time)));
-      else if (F === world.player) c.stance.textContent = world.finale ? T.player.stopped : T.player.title;
-      else if (F.ai.stance === 'attack' && F.ai.focus >= 0) c.stance.innerHTML = `${T.stance.attack} → ${tag(world.factions[F.ai.focus])}`;
-      else if (F.ai.stance === 'defend' && F.ai.threatBy >= 0) c.stance.innerHTML = `${T.stance.defend} ← ${tag(world.factions[F.ai.threatBy])}`;
-      else c.stance.innerHTML = T.stance[F.ai.stance];
-      const eg = egCard(F);
-      if (eg && F.alive) c.stance.innerHTML = eg;
-      c.stance.dataset.s = !F.alive ? 'dead' : F.exile ? 'defend' : F.ai.stance;
+      html(c.fa, F.facs.length + (F.buildMul > 1.001 ? ` <small>×${F.buildMul.toFixed(2)}</small>` : ''));
+      text(c.nd, F.nodes);
+      text(c.cr, Math.floor(F.credits));
+      html(c.in, F.alive && (!app.orders || world.tick) ? `+${F.income.toFixed(1)}<small>${T.perSec}</small>` : '');   // 单位单独包一层，迷你卡窄时可以省掉
+      const eg = F.alive && egCard(F);
+      if (eg) html(c.stance, eg);
+      else if (!F.alive) html(c.stance, T.eliminated);
+      else if (F.exile) html(c.stance, T.exile(Math.floor(F.exile.progress * 100), Math.max(0, Math.ceil(F.exile.until - world.time))));
+      else if (app.orders && F === world.player) text(c.stance, world.finale ? T.player.stopped : T.player.title);
+      else if (F.ai.stance === 'attack' && F.ai.focus >= 0) html(c.stance, `${T.stance.attack} → ${tag(world.factions[F.ai.focus])}`);
+      else if (F.ai.stance === 'defend' && F.ai.threatBy >= 0) html(c.stance, `${T.stance.defend} ← ${tag(world.factions[F.ai.threatBy])}`);
+      else html(c.stance, T.stance[F.ai.stance]);
+      const stance = !F.alive ? 'dead' : F.exile ? 'defend' : F.ai.stance;
+      if (c.stance.dataset.s !== stance) c.stance.dataset.s = stance;
       // 研发：筹款阶段显示攒了多少，立项后显示研发进度
       const cur = F.tech.current;
-      c.tk.textContent = !F.alive ? '' : !cur ? T.tech.done
+      text(c.tk, !F.alive ? '' : !cur ? T.tech.done
         : cur.started ? T.tech.researching(T.tier[cur.id], Math.floor((cur.t / cur.time) * 100))
-          : T.tech.funding(T.tier[cur.id], Math.floor((cur.fund / cur.cost) * 100), Math.round(F.tech.share * 100));
+          : T.tech.funding(T.tier[cur.id], Math.floor((cur.fund / cur.cost) * 100), Math.round(F.tech.share * 100)));
       c.tk.classList.toggle('lab', !!cur && cur.started);
       // 无间断模式：增援可反复来，冷却中显示倒计时
       const wait = world.endless ? Math.ceil(F.reinforce.at + world.cfg.endless.cooldown - world.time) : 0;
-      c.rf.textContent = !F.alive ? '' : world.endless ? (wait > 0 ? T.reinforce.cooling(wait) : T.reinforce.ready) : F.reinforce.done ? T.reinforce.used : T.reinforce.ready;
+      text(c.rf, !F.alive ? '' : world.endless ? (wait > 0 ? T.reinforce.cooling(wait) : T.reinforce.ready) : F.reinforce.done ? T.reinforce.used : T.reinforce.ready);
       c.rf.classList.toggle('used', world.endless ? wait > 0 : F.reinforce.done);
-      c.lv.textContent = `${T.level}${F.tech.level}`;
+      text(c.lv, `${T.level}${F.tech.level}`);
       balEls[i].style.flexGrow = F.alive ? (F.strength + 60) / total : 0;
     });
 
-    if (egEl) egEl.innerHTML = egStatus();
-    clock.textContent = fmt(world.time);
+    if (egEl) html(egEl, egStatus());
+    text(clock, fmt(world.time));
     clock.classList.toggle('danger', world.finale);
     bPause.textContent = app.paused ? '▶' : '❚❚';
     bPause.title = app.paused ? T.resume : T.pause;
@@ -399,13 +430,13 @@ export function createHud(root, cam, director, app) {
     speedBtns.forEach((b, i) => b.classList.toggle('on', app.speeds[i] === app.speed));
     const mode = director.state.mode;
     resumeAuto.classList.toggle('hidden', mode === 'auto');
-    bCam.textContent = world.player ? T.cam.auto + ' C' : mode === 'auto' ? `${T.cam.auto} · ${director.state.label}` : T.camHint;
+    bCam.textContent = app.orders ? T.cam.auto + ' C' : mode === 'auto' ? `${T.cam.auto} · ${director.state.label}` : T.camHint;
     bCam.title = bCam.textContent;
     bCam.classList.toggle('on', mode === 'auto');
     bSound.textContent = app.soundOn ? T.sound.on : T.sound.off;
     paintMusicButton(bMusic, app.musicOn, T.music);
 
-    command?.refresh();
+    app.command?.refresh();
     refreshFollow();
   }
 
@@ -452,9 +483,9 @@ export function createHud(root, cam, director, app) {
     end.style.setProperty('--c', W.color);
     const rows = sides(world).map((F) => {
       const s = F.stats;
-      return `<tr class="${F === W ? 'win' : ''}"><td style="color:${F.color}">${nm(F)}${F === world.player ? ' · ' + T.player.you : ''}${F.alive ? '' : `<small>✖ ${fmt(F.diedAt)}</small>`}</td><td>${s.built}</td><td>${s.lost}</td><td>${s.kills}</td><td>${s.facLost}</td><td>${s.intercepts}</td><td>${Math.round(s.dmg / 1000)}k</td></tr>`;
+      return `<tr class="${F === W ? 'win' : ''}"><td style="color:${F.color}">${nm(F)}${app.orders && F === world.player ? ' · ' + T.player.you : ''}${F.alive ? '' : `<small>✖ ${fmt(F.diedAt)}</small>`}</td><td>${s.built}</td><td>${s.lost}</td><td>${s.kills}</td><td>${s.facLost}</td><td>${s.intercepts}</td><td>${Math.round(s.dmg / 1000)}k</td></tr>`;
     }).join('');
-    const me = world.player;
+    const me = app.orders && world.player;
     const result = me ? (me === W ? T.player.victory : T.player.defeat) : tr(W.def.motto);
     const personal = me ? [me.stats.built, me.stats.lost, me.stats.kills].map((n,i) => T.end.cols[i+1] + ' ' + n).join(' · ') : '';
     end.innerHTML = `<div class="panel"><div class="kicker">${result}</div><h1>${T.end.win(nm(W))}</h1>
@@ -542,5 +573,5 @@ export function createHud(root, cam, director, app) {
       + '</tbody></table><div class="ct"></div>';
   }
 
-  return { setWorld, onEvents, refresh, showEnd, say };
+  return { setMode, setWorld, onEvents, refresh, showEnd, say };
 }

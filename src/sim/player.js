@@ -1,4 +1,4 @@
-// 本地指挥席。只替换这一席的大局决策；未派遣的舰船和舰载机仍由原有战术 AI 照看。
+// 本地指挥席。经济和战术可独立授权，战略托管包含战术，单队改令先收回该队战略。
 import { UNIT_DEFS, SUPERWEAPONS } from '../data/index.js';
 import { buildFacility, createSquad, joinSquad } from './entities.js';
 import { atan2, clamp, cos, hypot, sin } from './math.js';
@@ -6,29 +6,34 @@ import { foe } from './relations.js';
 import { bestPlatform, deployPlatform, freePlatformSlot } from './systems/platforms.js';
 import { buildSuperweapon, chargeSuperweapon } from './systems/superweapon.js';
 import { hullCount, payForUnit, startHull } from './systems/production.js';
-import { prepareResearch, fundResearch } from './systems/research.js';
+import { fundResearch } from './systems/research.js';
+import { autoTarget } from './control.js';
 import standard from './ai/brains/default/index.js';
-import { cruiseFactor } from './ai/kit.js';
+import { cruiseFactor, formationSlot } from './ai/kit.js';
+
+export { autoTarget };
 
 export function setupPlayer(world, idx) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= world.sides) return;
   const F = world.player = world.factions[idx];
   F.autoBuild = true;
-  // 仅托管的分队使用所选难度。经济辅助、手动下令、预备队仍用指挥席原有规则。
-  const delegate = F.brain;
-  F.brain = {
-    id: 'player', level: delegate.id, economy: standard.economy,
+  F.assist = { economy: false, strategy: false, tactics: false };
+  const delegate = world.nativeBrain = F.brain;
+  F.brain = world.commandBrain = {
+    id: 'player', level: delegate.id,
+    economy: { think(w,f) {
+      (f.assist.economy ? delegate : standard).economy.think(w,f);
+    } },
+    get hullWeight() { return F.assist.economy ? delegate.hullWeight : undefined; },
     command: delegate.command, prepare: delegate.prepare, objective: delegate.objective,
     combat: {
       squad(w,sq) {
-        const brain = sq.role === 'strike' && !F.exile ? delegate : standard;
+        const brain = autoTarget(F,sq) && !F.exile ? delegate : standard;
         brain.combat.squad(w,sq);
       },
       ship(w,u,f) { steer(w,u,f,delegate); },
     },
   };
-  // 暂停的第 0 帧也要正确显示各席位正在筹款的项目。
-  for (const faction of world.factions) prepareResearch(faction);
 }
 
 export const inCommand = w => !!w.player?.alive && !w.over && !w.player.exile;
@@ -36,8 +41,91 @@ export const canSpend = w => inCommand(w) && !w.finale && w.player.home.alive;
 export const selectable = (w, u) => inCommand(w) && u?.alive && u.f === w.player.idx &&
   u.mobile && !u.isStructure && u.value > 0; // 机库放出的子机跟随母舰
 
+// 只在确有手动权限时使用指挥适配器。交还最后一队时原样恢复本席 AI，保留其决策记忆。
+export function syncControl(w) {
+  const F = w.player;
+  const full = F.assist.strategy && F.assist.economy && !w.squads.some(s =>
+    s.f === F.idx && !s.dead && s.role === 'player' && s.members.some(u => u.alive && u.value > 0));
+  F.brain = full ? w.nativeBrain : w.commandBrain;
+}
+
+export const fullyDelegated = w => !!w.player && w.player.brain === w.nativeBrain;
+
+export function delegateAll(w) {
+  if (!inCommand(w)) return false;
+  // 决战期间已停产，仍可把剩余控制权交给 AI。
+  if (!w.player.assist.economy) setEconomy(w, true);
+  return setAssist(w, 'strategy', true) && fullyDelegated(w);
+}
+
+function setEconomy(w, enabled) {
+  const F = w.player;
+  if (enabled) {
+    F.manualBudget = { share:F.tech.share, auto:F.autoBuild };
+    F.autoBuild = true;
+    if (!w.tick) F.tech.share = w.cfg.ai.tech.even;
+  } else {
+    F.tech.share = F.manualBudget.share;
+    F.autoBuild = F.manualBudget.auto;
+  }
+  F.ai.want = null;
+  F.assist.economy = enabled;
+}
+
+// 战略授权具有优先权。手动战略下可单独授权战术，按队设置优先于全局偏好。
+export function autoCombat(F, sq) {
+  return autoTarget(F,sq) || (sq?.tactics ?? F.assist.tactics);
+}
+
+function resetCombat(sq) {
+  for (const u of sq.members) {
+    if (!u.value) continue;
+    u.ai.state = 'idle';
+    u.ai.focus = sq.order.unit;
+    u.fire.focusId = null;
+  }
+}
+
+export function setFleetTactics(w, sq, enabled) {
+  if (!inCommand(w) || typeof enabled !== 'boolean' || !w.squads.includes(sq) ||
+      sq.dead || sq.f !== w.player.idx || autoTarget(w.player,sq)) return false;
+  sq.tactics = enabled;
+  resetCombat(sq);
+  return true;
+}
+
+export function setAssist(w, key, enabled) {
+  if (!inCommand(w) || typeof enabled !== 'boolean') return false;
+  const F = w.player, a = F.assist;
+  if (!['economy','strategy','tactics'].includes(key) || (key === 'economy' && !canSpend(w))) return false;
+  if (key === 'economy') {
+    if (a.economy === enabled) return true;
+    setEconomy(w, enabled);
+  } else if (key === 'tactics') {
+    if (a.strategy) return false;
+    a.tactics = enabled;
+    for (const sq of w.squads) if (sq.f === F.idx && !sq.dead && !autoTarget(F,sq)) {
+      sq.tactics = undefined;
+      resetCombat(sq);
+    }
+  } else {
+    for (const sq of [...w.squads]) {
+      if (sq.f !== F.idx || sq.dead || sq.role !== (enabled ? 'player' : 'strike')) continue;
+      const ships = sq.members.filter(u => selectable(w,u));
+      if (ships.length) assignShips(w, ships, enabled ? 'hold' : 'stop');
+    }
+    if (!enabled) {
+      Object.assign(F.reserve.order, {type:'hold', x:F.rally.x, y:F.rally.y});
+      resetCombat(F.reserve);
+    }
+    a.strategy = enabled;
+  }
+  syncControl(w);
+  return true;
+}
+
 export function setBudget(w, share, auto = w.player?.autoBuild) {
-  if (!canSpend(w) || !Number.isFinite(share) || typeof auto !== 'boolean') return false;
+  if (!canSpend(w) || w.player.assist.economy || !Number.isFinite(share) || typeof auto !== 'boolean') return false;
   const F = w.player;
   F.tech.share = clamp(share, 0, 1);
   F.autoBuild = auto;
@@ -130,11 +218,13 @@ export function splitFleet(w, ids) {
   if (group.role === 'player') {
     const sq = createSquad(w, w.player.idx, 'player', group.cx, group.cy);
     sq.order = { ...group.order };
+    sq.tactics = group.tactics;
     for (const u of ships) joinSquad(u, sq);
   } else {
     // 集结队或 AI 队分出的舰船在原位等待玩家指令。
     assignShips(w, ships, 'stop');
   }
+  syncControl(w);
   return ships;
 }
 
@@ -142,14 +232,15 @@ export function splitFleet(w, ids) {
 export function toggleControl(w, ids) {
   const ships = selectedShips(w, ids);
   if (!ships.length) return false;
-  const take = ships.every(u => u.squad?.role === 'strike');
+  const take = ships.every(u => autoTarget(w.player,u.squad));
   const groups = new Map();
   for (const u of ships) {
-    if (!take && u.squad?.role === 'strike') continue;
+    if (!take && autoTarget(w.player,u.squad)) continue;
     if (!groups.has(u.squad)) groups.set(u.squad, []);
     groups.get(u.squad).push(u);
   }
   for (const group of groups.values()) assignShips(w, group, take ? 'stop' : 'hold');
+  syncControl(w);
   return take ? 'take' : 'delegate';
 }
 
@@ -164,6 +255,7 @@ export function issue(w, ids, type, target) {
   const point = unit || node || (type === 'move' && target);
   if (!['stop', 'return'].includes(type) && !(Number.isFinite(point?.x) && Number.isFinite(point?.y))) return false;
   assignShips(w, ships, type, point, unit, node);
+  syncControl(w);
   return true;
 }
 
@@ -176,9 +268,13 @@ function assignShips(w, ships, type, point, unit = null, node = null) {
   const reuse = group && group !== w.player.reserve && ships.every(u => u.squad === group) &&
     group.members.filter(u => selectable(w,u)).length === ships.length;
   const sq = reuse ? group : createSquad(w, w.player.idx, role, x, y);
-  // 切换到手动时清掉新档位留下的自动集火偏好。
-  if (role === 'player' && ['basic','expert','ultra'].includes(w.player.brain.level)) {
-    for (const u of ships) if (u.squad?.role === 'strike') u.fire.focusId = null;
+  if (!reuse && group && ships.every(u=>u.squad===group)) sq.tactics = group.tactics;
+  for (const u of ships) {
+    u.fire.focusId = null;
+    if (role === 'player') {
+      w.player.ai.routes?.delete(u);
+      w.player.ai.foragers?.delete(u);
+    }
   }
   sq.role = role;
   sq.recalled = false;
@@ -213,11 +309,21 @@ function assignShips(w, ships, type, point, unit = null, node = null) {
 
 function steer(w, u, F, delegate) {
   const sq = u.squad;
-  if (sq?.role !== 'player' || !u.value || F.exile) {
-    const brain = sq?.role === 'strike' && !F.exile ? delegate : standard;
-    brain.combat.ship(w, u, F);
+  if (F.exile || !sq || !u.value || (F.assist.strategy && autoTarget(F,sq)))
+    return delegate.combat.ship(w,u,F);
+  if (autoTarget(F,sq) || (sq === F.reserve && autoCombat(F,sq))) {
+    delegate.combat.ship(w, u, F);
     // 默认 AI 将维修舰转入预备队。受托舰仍按原逻辑去维修，修好后归原队。
-    if (!F.exile && sq?.role === 'strike' && u.ai.state === 'retreat' && u.squad === F.reserve) joinSquad(u, sq);
+    if (sq.role === 'strike' && u.ai.state === 'retreat' && u.squad === F.reserve) joinSquad(u, sq);
+    return;
+  }
+  // 未移交的预备队只随集结点列阵。开火由引擎处理，不擅自离阵追敌。
+  if (sq === F.reserve) {
+    u.ai.state = 'idle';
+    u.ai.focus = u.fire.focusId = null;
+    formationSlot(sq, u.ai.formationIndex ?? 0, w.cfg.ai.formation, u.ctl);
+    u.ctl.face = sq.heading;
+    u.ctl.speed = u.def.speed * cruiseFactor(w,u);
     return;
   }
   let o = sq.order;
@@ -225,9 +331,21 @@ function steer(w, u, F, delegate) {
   if ((t && (!t.alive || !foe(w, u.f, t.f))) || o.node?.dead || o.type === 'hold' || o.type === 'defend') {
     // 目标消失或已停火：原地驻守，不再追逐旧目标。复国后也清掉旧的回防令。
     o = sq.order = { type: 'stop', x: sq.cx, y: sq.cy, unit: null, node: null, sq: null, tf: -1 };
+    sq.captureScout = null;
     for (const m of sq.members) if (m.station) m.station = { x: m.x - o.x, y: m.y - o.y };
   }
+  // 只托管战术时保留玩家目标。停舰与回防优先，维修后仍回原队。
+  if (autoCombat(F,sq) && o.type !== 'stop' && o.type !== 'return') {
+    delegate.combat.ship(w,u,F);
+    if (u.ai.state === 'retreat' && u.squad === F.reserve) joinSquad(u,sq);
+    if (o.unit) {
+      u.ai.focus = o.unit;
+      u.fire.focusId = o.unit.id;
+    }
+    if (u.ai.focus || u.ai.state === 'retreat' || u.ai.state === 'recover') return;
+  }
   u.ai.focus = o.unit;
+  u.fire.focusId = null;
   const c = u.ctl;
   c.face = NaN;
   c.speed = u.def.speed * cruiseFactor(w, u);

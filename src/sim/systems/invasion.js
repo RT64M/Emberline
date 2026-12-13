@@ -11,6 +11,7 @@
 // 见 damage.js；打在力场上的记到发生器上，见 fields.js）。
 // 入侵者会侵蚀节点：占满后吞噬（节点永久消失）或抽干（入侵者得钱，用来在船坞造舰）。各家告急或全场劣势时另有额外增援（reinforce.js 的 arrive）。
 // 入侵者作为一个特殊势力挂在势力列表末尾（F.invader，alive 恒为假，不参与经济、研发与胜负），它的编队由这里直接下令。
+import { invasionBudget } from '../basic-endgames.js';
 import { FACTIONS, UNIT_DEFS } from '../../data/index.js';
 import { createRng } from '../rng.js';
 import { createUnit, createSquad, joinSquad } from '../entities.js';
@@ -99,6 +100,7 @@ export function step(world) {
   if ((allIn && !left) || !standing) {
     I.phase = I.result = standing ? 'repelled' : 'overrun';
     world.events.push({ t: 'invEnd', result: I.result });
+    if (def.partialCredit) creditUnfinished(world, I, def.partialCredit);
     endMatch(world, ranking(world)[0].idx, 'invasion');
   }
 }
@@ -154,12 +156,12 @@ function nextVanguard(world, I, def) {
   world.events.push({ t: 'invVanguard', to: F.idx, n: i + 1, of: I.vanN, x, y, sq });
 }
 
-// 主裂隙：中心炸成黑洞，吞没中心的节点；兵力在这一刻按各家战力定
+// 主裂隙：中心炸成黑洞，吞没中心的节点。低档在黑洞消散时按剩余战力复算一次。
 function openMain(world, I, def) {
   I.phase = 'rift';
   let sum = 0;
   for (const F of live(world)) sum += F.strength;
-  I.total = Math.max(def.minGroup || 300 * world.sides, sum * def.strength);
+  I.total = def.basicPace ? invasionBudget(world) : Math.max(def.minGroup || 300 * world.sides, sum * def.strength);
   const R = def.rift;
   const well = addWell(world, { kind: 'hole', x: world.cx, y: world.cy, r: R.r, horizon: R.horizon, pull: R.pull, edge: R.edge, grow: R.grow, life: R.life, f: I.f });
   I.rifts.push({ well, x: world.cx, y: world.cy, main: true, revealed: false });
@@ -169,6 +171,7 @@ function openMain(world, I, def) {
 
 // 黑洞散去：露出巢门、船坞、母舰与舰队；全场停火
 function reveal(world, I, def, R) {
+  if (def.basicPace) I.total = invasionBudget(world);
   begin(world, I, def);
   const M = def.main, iv = def.invader, x = R.x, y = R.y;
   const gate = structure(world, I, M.gate, x, y, 0);
@@ -538,5 +541,17 @@ function score(world, I) {
     if (e.by >= 0 && e.by < world.sides && (u.value > 0 || u.isStructure)) world.factions[e.by].invKills++;
     if (u.def.tier === 'flagship') world.events.push({ t: 'invMotherDown', by: e.by, x: u.x, y: u.y });
     if (u.isStructure) world.events.push({ t: 'invStructDown', u, by: e.by, x: u.x, y: u.y });
+  }
+}
+
+// 仅结算时给未被消灭的有分目标补记部分贡献。已毁目标、零造价舰载机和过量伤害不重复计分。
+function creditUnfinished(world, I, fraction) {
+  for (const u of world.units) {
+    if (!u.alive || u.f !== I.f || !u.taken || !u.def.score || (!u.value && !u.isStructure)) continue;
+    const total = u.taken.reduce((a,b)=>a+b,0);
+    if (!total) continue;
+    const durability = u.maxHp + (u.maxShield || 0) + (u.field?.max || 0);
+    const points = u.def.score * fraction * Math.min(1, total / durability);
+    for (let i=0;i<world.sides;i++) world.factions[i].score += points * u.taken[i] / total;
   }
 }

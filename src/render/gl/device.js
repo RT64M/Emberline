@@ -1,5 +1,4 @@
-// WebGL 设备层：一个着色器、一块每帧重填的顶点 / 索引缓冲、两种混合方式，把图元按提交顺序攒成尽量少的绘制调用。
-// 只用 WebGL1 就有的功能（GLSL ES 1.00、16 位索引、不用实例化与扩展），所以 WebGL2 与老设备上的 WebGL1 走同一条路。
+// 通用图元在 WebGL1 / 2 共用一条路径。支持 VAO 时逐面模型另用紧凑顶点流，深度值保留原遮挡顺序。
 // 混合只用一种 GL 状态（预乘 alpha 的 over：src + dst·(1 − srcA)）：加法混合（Canvas 的 lighter）的图元在着色器里把输出 alpha 置 0，
 // 就成了 src + dst，与 lighter 完全相同。两种混合交替出现也不必打断批次。
 // 抗锯齿：圆、圆弧、线段、矩形、光晕在片元着色器里按像素覆盖率算（与 Canvas 2D 的解析抗锯齿同一思路）；任意多边形靠多重采样。
@@ -79,6 +78,20 @@ void main() {
   gl_FragColor = vec4(c.rgb * a, c.a * a * (1.0 - add));
 }`;
 
+// 模型不需要纹理、路径和虚线参数，也没有共享顶点。每顶点只传 xyz 和 RGBA8。
+const MESH_VS = `
+attribute vec3 a_pos;
+attribute vec4 a_col;
+uniform vec2 u_res;
+varying mediump vec4 v_col;
+void main(){
+  gl_Position = vec4(a_pos.x * u_res.x - 1.0, 1.0 - a_pos.y * u_res.y, a_pos.z, 1.0);
+  v_col = a_col;
+}`;
+const MESH_FS = `
+varying mediump vec4 v_col;
+void main(){ gl_FragColor = v_col; }`;
+
 export const MODE = { SOLID: 0, RING: 1, SEG: 2, BOX: 3, GLOW: 4, IMAGE: 5, DISC_TEX: 6, TEXT: 7 };
 const STRIDE = 14;            // 每顶点 14 个 32 位槽：pos2 loc2 p4 q4 col(4×u8) mode
 const MAX_VERTS = 65536;      // 16 位索引的上限，攒满就先画一批
@@ -113,6 +126,9 @@ export function createDevice(canvas) {
   let nv = 0, ni = 0, prog = null, vbo = null, ibo = null, uRes = null, white = null;
   let tex = null, atlas = null, frameOpen = false, depthBits = 16, zLeft = 0;
 
+  let meshProgram, meshRes, meshVao, meshBuffer, bindVao;
+  let mesh = new Float32Array(0), colors, meshCount = 0;
+
   const dev = {
     kind, gl, lost: false, gen: 0, W: 0, H: 0,
   };
@@ -126,14 +142,34 @@ export function createDevice(canvas) {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('着色器编译失败：' + gl.getShaderInfoLog(s));
     return s;
   }
+  function program(vs, fs, names) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    names.forEach((name, i) => gl.bindAttribLocation(p, i, name));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('着色器链接失败：' + gl.getProgramInfoLog(p));
+    return p;
+  }
   function init() {
-    prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
-    const names = ['a_pos', 'a_loc', 'a_p', 'a_q', 'a_col', 'a_mode'];
-    names.forEach((n, i) => gl.bindAttribLocation(prog, i, n));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('着色器链接失败：' + gl.getProgramInfoLog(prog));
+    // 每次上下文恢复都重新询问扩展；没有 VAO 的老设备仍走通用路径。
+    const ext = kind === 'webgl2' ? null : gl.getExtension('OES_vertex_array_object');
+    meshProgram = null;
+    if (kind === 'webgl2' || ext) {
+      bindVao = ext ? v => ext.bindVertexArrayOES(v) : v => gl.bindVertexArray(v);
+      meshProgram = program(MESH_VS, MESH_FS, ['a_pos', 'a_col']);
+      meshRes = gl.getUniformLocation(meshProgram, 'u_res');
+      meshVao = ext ? ext.createVertexArrayOES() : gl.createVertexArray();
+      bindVao(meshVao);
+      meshBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 16, 12);
+      gl.enableVertexAttribArray(0);
+      gl.enableVertexAttribArray(1);
+      bindVao(null);
+    }
+    prog = program(VS, FS, ['a_pos', 'a_loc', 'a_p', 'a_q', 'a_col', 'a_mode']);
     gl.useProgram(prog);
     uRes = gl.getUniformLocation(prog, 'u_res');
     gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
@@ -159,7 +195,7 @@ export function createDevice(canvas) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     white = makeTexture(1, 1, new Uint8Array([255, 255, 255, 255]));
-    ADD = 0; tex = atlas = null; nv = ni = 0; frameOpen = false;
+    ADD = 0; tex = atlas = null; resetBatch(); frameOpen = false;
     dev.gen++;
   }
 
@@ -175,7 +211,7 @@ export function createDevice(canvas) {
   }
 
   // 丢失与恢复：丢失期间所有绘制直接跳过；恢复后重建着色器、缓冲，gen 加一让各处的纹理缓存失效重建
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dev.lost = true; nv = ni = 0; frameOpen = false; });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dev.lost = true; resetBatch(); frameOpen = false; });
   canvas.addEventListener('webglcontextrestored', () => { dev.lost = false; init(); });
 
   function beginFrame() {
@@ -198,17 +234,35 @@ export function createDevice(canvas) {
     zLeft--;
   };
 
+  function resetBatch() {
+    meshCount = nv = ni = 0;
+  }
+
   function flush() {
-    if (!ni || dev.lost) { nv = ni = 0; return; }
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, f32.subarray(0, nv * STRIDE), gl.STREAM_DRAW);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx.subarray(0, ni), gl.STREAM_DRAW);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, atlas || white);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex || white);
-    gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_SHORT, 0);
-    nv = ni = 0;
+    if (dev.lost || (!ni && !meshCount)) { resetBatch(); return; }
+    if (ni) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, f32.subarray(0, nv * STRIDE), gl.STREAM_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx.subarray(0, ni), gl.STREAM_DRAW);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, atlas || white);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex || white);
+    }
+    // 不透明模型先画一次。它们写入的深度只挡住本来就会被完全覆盖的旧片元。
+    // 半透明模型、加法混合与其余图元仍严格依次提交，避免改变混合结果。
+    if (meshCount) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.subarray(0, meshCount * 4), gl.STREAM_DRAW);
+      gl.useProgram(meshProgram);
+      gl.uniform2f(meshRes, 2 / dev.W, 2 / dev.H);
+      bindVao(meshVao);
+      gl.drawArrays(gl.TRIANGLES, 0, meshCount);
+      bindVao(null);
+      gl.useProgram(prog);
+    }
+    if (ni) gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_SHORT, 0);
+    resetBatch();
   }
 
   function grow(nVerts, nIdx) {
@@ -238,9 +292,36 @@ export function createDevice(canvas) {
     nv++;
   };
   // 逐面着色三角网的快速路径（context2d 的 triangles）：n 个互不共用顶点的实心三角形，pts 先经仿射变换 (a b c d e f) 到设备像素，
-  // cols 每个三角形一个 RGBA8（alpha 位换成 A）。等价于逐个 prim + vert + tri，只是省掉逐顶点的函数调用。调用前须已 reserve。
+  // cols 每个三角形一个 RGBA8（alpha 位换成 A）。等价于逐个 prim + vert + tri，只是省掉逐顶点的函数调用。加法混合与无 VAO 设备走原来的通用路径。
   dev.meshTris = (pts, cols, n, a, b, c, d, e, f, A) => {
-    const base = nv, z = Z;
+    if (meshProgram && !ADD && A === (255 << 24)) {
+      const count = n * 3;
+      if (meshCount + count > 262144) flush();
+      const needed = (meshCount + count) * 4;
+      if (needed > mesh.length) {
+        let size = Math.max(65536, mesh.length);
+        while (size < needed) size *= 2;
+        const next = new Float32Array(size);
+        next.set(mesh.subarray(0, meshCount * 4));
+        mesh = next;
+        colors = new Uint32Array(mesh.buffer);
+      }
+      let o = meshCount * 4;
+      for (let i = 0, p = 0; i < n; i++) {
+        const col = (cols[i] & 0xffffff) | A;
+        for (let k = 0; k < 3; k++, p += 2) {
+          const x = pts[p], y = pts[p + 1];
+          mesh[o++] = a * x + c * y + e;
+          mesh[o++] = b * x + d * y + f;
+          mesh[o++] = Z;
+          colors[o++] = col;
+        }
+      }
+      meshCount += count;
+      return;
+    }
+    if (dev.reserve(n * 3, n * 3) < 0) return;
+    const z = Z;
     for (let i = 0, p = 0; i < n; i++) {
       const col = ((cols[i] & 0xffffff) | A) >>> 0;
       for (let k = 0; k < 3; k++, p += 2) {
@@ -252,7 +333,6 @@ export function createDevice(canvas) {
         idx[ni++] = nv++;
       }
     }
-    return base;
   };
   dev.tri = (a, b, c) => { idx[ni++] = a; idx[ni++] = b; idx[ni++] = c; };
   dev.quad = (b) => { idx[ni++] = b; idx[ni++] = b + 1; idx[ni++] = b + 2; idx[ni++] = b; idx[ni++] = b + 2; idx[ni++] = b + 3; };

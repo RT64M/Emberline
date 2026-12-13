@@ -2,13 +2,18 @@
 import { orderColor, destination } from '../app/orders.js';
 import { COMET } from '../render/comet.js';
 // 档位标记：小型三角、中型矩形、大型五边形、主力六边形、旗舰圆形，一眼分出编队成色。新档位在这里加一项（键名同 data/tiers.js）。
-const ngon = (n, r) => (ctx, x, y) => {
-  ctx.beginPath();
+const ngon = (n, r) => {
+  const vertices = [];
   for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    i ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    const a = -Math.PI / 2 + i / n * Math.PI * 2;
+    vertices.push(Math.cos(a) * r, Math.sin(a) * r);
   }
-  ctx.fill();
+  return (ctx, x, y) => {
+    ctx.beginPath();
+    ctx.moveTo(x + vertices[0], y + vertices[1]);
+    for (let i = 2; i < vertices.length; i += 2) ctx.lineTo(x + vertices[i], y + vertices[i+1]);
+    ctx.fill();
+  };
 };
 const TIER_MARK = {
   small: ngon(3, 2.6),

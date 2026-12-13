@@ -3,6 +3,7 @@
 // 费用与时间来自势力的 research 表（data/factions.js）；势力没有舰种的档位直接跳过。
 // 舰船档位全部解锁后还有一档 Lv6 终极武器（research.superweapon，见 sim/systems/superweapon.js）：它不在 TIERS 里，
 // 研发流程和其他档位一样；建造与充能的时机才由势力层 AI 判断。
+import { aiEconomy } from '../control.js';
 import { TIERS, UNIT_DEFS, SUPERWEAPONS } from '../../data/index.js';
 
 // 下一档：按顺序第一个还没解锁、且本势力编制里有舰种的档位；舰船档位都解锁了就是 Lv6
@@ -36,13 +37,13 @@ export function fundResearch(world, F, amount, topUp = false) {
   const c = F.tech.current;
   if (!c || c.started || !Number.isFinite(amount) || amount <= 0) return;
   const room = c.cost - c.fund;
-  const take = Math.min(F.credits, amount, world.player === F ? room : Infinity);
+  const take = Math.min(F.credits, amount, aiEconomy(F) ? Infinity : room);
   F.credits -= take;
   c.fund = take === room ? c.cost : c.fund + take;
   if (c.fund >= c.cost) {
     c.started = true;
     // 玩家持续划拨的部分已经扣过；手动补款只提示刚补的差额。
-    if (topUp || world.player !== F) {
+    if (topUp || aiEconomy(F)) {
       world.events.push({ t: 'spend', f: F.idx, amount: topUp ? take : c.cost, what: { tech: c.id } });
     }
   }

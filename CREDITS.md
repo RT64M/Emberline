@@ -1,8 +1,8 @@
 # Credits / 致谢
 
-Emberline's code, visuals and sound effects are all made in code. The one bundled audio file is the background music below (`assets/audio/`, embedded into `index.html` at build time).
+Emberline's code, visuals and sound effects are all made in code. The web version loads the music from `assets/audio/` in the background. Only `offline.html` embeds the track.
 
-烬线的代码、画面和音效全部由代码生成。随游戏分发的音频只有下面这首背景音乐（`assets/audio/`，打包时内嵌进 `index.html`）。
+烬线的代码、画面和音效全部由代码生成。网页版从 `assets/audio/` 异步加载背景音乐，单文件离线版 `offline.html` 内嵌这首音乐。
 
 ## Music / 音乐
 

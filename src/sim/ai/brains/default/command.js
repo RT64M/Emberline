@@ -1,5 +1,6 @@
 // 默认 AI · 指挥：回防与召回、出征、给每支打击编队选目标、打残撤回。
 // 目标统一打分：母星、设施、防御平台、节点、敌方编队，多方局里的合纵、趁虚而入都从打分里出来。
+import { aiStrategy } from '../../../control.js';
 import { UNIT_DEFS } from '../../../../data/index.js';
 import { createSquad, joinSquad } from '../../../entities.js';
 import { clamp, hypot } from '../../../math.js';
@@ -298,8 +299,8 @@ function launchSquad(world, F, units, str, tag = null) {
 export function think(world, F) {
   const ac = world.cfg.ai, doc = F.def.doctrine, ai = F.ai;
   const R = F.reserve;
-  const player = world.player === F;
-  // 指挥席只委托 strike 队。新舰和援军仍待命，不参与自动组队。
+  const player = !aiStrategy(F);
+  // 手动战略只委托 strike 队。新舰和援军仍待命，不参与自动组队。
   if (player) {
     Object.assign(R.order, { type: 'hold', x: F.rally.x, y: F.rally.y });
     F.reinforce.units = null;
@@ -369,7 +370,7 @@ export function think(world, F) {
   const rv = F.reinforce;
   if (rv?.units && rv.at > (ai.reliefSeen ?? -Infinity)) {
     ai.reliefSeen = rv.at;
-    const units = rv.units.filter((u) => u.alive);
+    const units = rv.units.filter((u) => u.alive && u.squad?.role !== 'player');
     for (const u of R.members) if (u.alive && u.ai.state !== 'retreat' && !units.includes(u)) units.push(u);
     if (units.length) {
       const str = units.reduce((s, u) => s + u.value * (u.hp / u.maxHp), 0);

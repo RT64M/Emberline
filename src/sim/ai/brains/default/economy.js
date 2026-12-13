@@ -1,5 +1,6 @@
 // 默认 AI · 运营：研发投入、排产、设施重建与扩建、防御平台、工厂舰进退。
 // 数值参数在 data/balance.js 的 ai 段与各势力的 doctrine 里。
+import { aiEconomy } from '../../../control.js';
 import { TIERS, UNIT_DEFS, WEAPONS } from '../../../../data/index.js';
 import { facilitySlotPos, buildFacility } from '../../../entities.js';
 import { hullCount, payForUnit, startHull } from '../../../systems/production.js';
@@ -10,7 +11,7 @@ import { hypot } from '../../../math.js';
 
 // 每次势力层思考调用一次（流亡与出局时不调）。决战里生产线停摆，只剩研发比例与工厂舰进退。
 export function think(world, F) {
-  if (world.player !== F) chooseTechShare(world, F);
+  if (aiEconomy(F)) chooseTechShare(world, F);
   else if (!F.autoBuild) {
     if (F.sw.phase === 'ready') superweaponThink(world, F);
     relocate(world, F);

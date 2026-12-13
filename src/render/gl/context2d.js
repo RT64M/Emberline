@@ -81,7 +81,7 @@ export function createGLContext2D(canvas) {
 
   const fresh = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, alpha: 1, op: 'source-over', fillRaw: '#000', fill: [0, 0, 0, 1], strokeRaw: '#000', stroke: [0, 0, 0, 1], lw: 1, cap: 'butt', dash: null, dashOff: 0, font: '10px sans-serif', align: 'start' });
   let st = fresh();
-  const stack = [];
+  const stack = [], spare = [];
 
   // ── 路径：子路径的点在加入时就变换到设备像素 ──
   // 子路径 { pts, closed, arc（整条只由一段 arc 构成时的圆弧描述）, arcs（其中出现过的圆弧）, lines（有没有直线段）, rect（轴对齐矩形） }
@@ -156,9 +156,16 @@ export function createGLContext2D(canvas) {
     if (dev.lost || off(cx - ro, cy - ro, cx + ro, cy + ro)) return;
     const full = Math.abs(sw) >= TAU - 1e-9;
     dev.prim(MODE.RING, col, Rc, hw, a0, sw < 0 ? -1 : 1, dash ? dash[0] : 0, dash ? dash[1] : 0, dash ? dash[2] : 0);
-    if (full && (ro < 48 || ri < ro * 0.5)) {
-      // 小圆或实心盘：外接正多边形扇形
-      const n = ro < 48 ? 4 : Math.max(8, bandSegments(ro, TAU)), R = ro / Math.cos(Math.PI / n);
+    if (full && ro < 48) {
+      const b = dev.reserve(4, 6);
+      if (b < 0) return;
+      dev.vert(cx-ro, cy-ro, -ro, -ro); dev.vert(cx+ro, cy-ro, ro, -ro);
+      dev.vert(cx+ro, cy+ro, ro, ro); dev.vert(cx-ro, cy+ro, -ro, ro);
+      dev.quad(b);
+      return;
+    }
+    if (full && ri < ro * 0.5) {
+      const n = Math.max(8, bandSegments(ro, TAU)), R = ro / Math.cos(Math.PI / n);
       const b = dev.reserve(n + 1, n * 3);
       if (b < 0) return;
       dev.vert(cx, cy, 0, 0);
@@ -224,14 +231,16 @@ export function createGLContext2D(canvas) {
     dev.quad(b);
   }
 
-  // 四个用户坐标角点 → 设备坐标的四边形，loc 依次取 l
-  function quadUser(x, y, w, h, mode, col, l) {
-    const X = [tx(x, y), tx(x + w, y), tx(x + w, y + h), tx(x, y + h)], Y = [ty(x, y), ty(x + w, y), ty(x + w, y + h), ty(x, y + h)];
-    if (off(Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y))) return;
+  // 光晕和背景的四角直接写入顶点流，避免临时坐标数组。
+  function quadUser(x, y, w, h, mode, col, lo) {
+    const x0 = tx(x,y), x1 = tx(x+w,y), x2 = tx(x+w,y+h), x3 = tx(x,y+h);
+    const y0 = ty(x,y), y1 = ty(x+w,y), y2 = ty(x+w,y+h), y3 = ty(x,y+h);
+    if (off(Math.min(x0,x1,x2,x3), Math.min(y0,y1,y2,y3), Math.max(x0,x1,x2,x3), Math.max(y0,y1,y2,y3))) return;
     const b = dev.reserve(4, 6);
     if (b < 0) return;
     dev.prim(mode, col);
-    for (let i = 0; i < 4; i++) dev.vert(X[i], Y[i], l[i * 2], l[i * 2 + 1]);
+    dev.vert(x0,y0,lo,lo); dev.vert(x1,y1,1,lo);
+    dev.vert(x2,y2,1,1); dev.vert(x3,y3,lo,1);
     dev.quad(b);
   }
 
@@ -356,7 +365,14 @@ export function createGLContext2D(canvas) {
     const exact = unionNeeded(subs);
     for (const s of subs) {
       if (s.arc) { ring(s.arc.cx, s.arc.cy, s.arc.R, hw, s.arc.a0, s.arc.sw, col, dash); continue; }
-      const P = dedupe(ptsOf(s), s.closed);
+      // 单线段直接提交，避免为每条曳光与火花分配去重数组。
+      const points = ptsOf(s);
+      if (!s.closed && points.length === 4) {
+        if (Math.abs(points[0]-points[2]) >= 1e-6 || Math.abs(points[1]-points[3]) >= 1e-6)
+          segment(points[0], points[1], points[2], points[3], hw, st.cap, col, dash, exact);
+        continue;
+      }
+      const P = dedupe(points, s.closed);
       if (P.length < 4) continue;
       if (P.length === 4 && !s.closed) { segment(P[0], P[1], P[2], P[3], hw, st.cap, col, dash, exact); continue; }
       if (st.cap === 'round') warn('多段折线的圆头端点');
@@ -369,13 +385,13 @@ export function createGLContext2D(canvas) {
     if (w === undefined) { w = img.width; h = img.height; }
     blendNow();
     if (img.glow) {
-      quadUser(x, y, w, h, MODE.GLOW, pack(parseColor(img.glow), st.alpha), [-1, -1, 1, -1, 1, 1, -1, 1]);
+      quadUser(x, y, w, h, MODE.GLOW, pack(parseColor(img.glow), st.alpha), -1);
       return;
     }
     let e = images.get(img);
     if (!e || e.gen !== dev.gen) { e = { tex: dev.textureFrom(img), gen: dev.gen }; images.set(img, e); }
     dev.setTexture(e.tex);
-    quadUser(x, y, w, h, MODE.IMAGE, pack([255, 255, 255, 1], st.alpha), [0, 0, 1, 0, 1, 1, 0, 1]);
+    quadUser(x, y, w, h, MODE.IMAGE, pack([255, 255, 255, 1], st.alpha), 0);
   }
 
   function fillText(str, x, y) {
@@ -406,7 +422,6 @@ export function createGLContext2D(canvas) {
     if (dev.lost || !n) return;
     blendNow();
     const A = Math.round(Math.max(0, Math.min(1, st.alpha)) * 255) << 24;
-    if (dev.reserve(n * 3, n * 3) < 0) return;
     dev.meshTris(pts, cols, n, st.a, st.b, st.c, st.d, st.e, st.f, A);
   }
 
@@ -426,8 +441,17 @@ export function createGLContext2D(canvas) {
     get font() { return st.font; }, set font(v) { st.font = v; },
     get textAlign() { return st.align; }, set textAlign(v) { st.align = v; },
 
-    save() { stack.push({ ...st, dash: st.dash && st.dash.slice() }); },
-    restore() { if (stack.length) st = stack.pop(); },
+    // dash 和颜色只整项替换，不原地修改。常用的嵌套层级只分配一次。
+    save() {
+      const v = spare.pop() || fresh();
+      v.a=st.a; v.b=st.b; v.c=st.c; v.d=st.d; v.e=st.e; v.f=st.f;
+      v.alpha=st.alpha; v.op=st.op; v.fillRaw=st.fillRaw; v.fill=st.fill;
+      v.strokeRaw=st.strokeRaw; v.stroke=st.stroke; v.lw=st.lw; v.cap=st.cap;
+      v.dash=st.dash; v.dashOff=st.dashOff; v.font=st.font; v.align=st.align;
+      stack.push(st);
+      st = v;
+    },
+    restore() { if (stack.length) { spare.push(st); st = stack.pop(); } },
     setTransform(a, b, c, d, e, f) {
       if (typeof a === 'object') ({ a, b, c, d, e, f } = a);
       st.a = a; st.b = b; st.c = c; st.d = d; st.e = e; st.f = f;
@@ -447,9 +471,14 @@ export function createGLContext2D(canvas) {
     getLineDash() { return st.dash ? st.dash.slice() : []; },
     createRadialGradient: gradient,
 
-    beginPath() { path = []; cur = null; },
+    beginPath() { path.length = 0; cur = null; },
     moveTo, lineTo, arc, rect, closePath, quadraticCurveTo,
     fill, stroke, drawImage, fillText, triangles,
+    spark(x0, y0, x1, y1, width, color, alpha) {
+      if (dev.lost) return;
+      blendNow();
+      segment(tx(x0,y0), ty(x0,y0), tx(x1,y1), ty(x1,y1), width*scaleOf()/2, st.cap, pack(parseColor(color), alpha), null, false);
+    },
     fillRect(x, y, w, h) {
       if (dev.lost) return;
       blendNow();

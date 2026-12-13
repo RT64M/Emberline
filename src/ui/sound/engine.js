@@ -18,7 +18,10 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {
 let on = saved.sfx !== false, musicOn = saved.music !== false;
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ sfx: on, music: musicOn })); } catch (e) { /* 存不了就只管这一次 */ } };
 let want = null, playing = null;
-const loads = {};
+const loads = Object.create(null);   // Promise 为加载中或已就绪，null 为失败，手动开启音乐时重试
+// 在首帧之后下载音乐，首次交互创建声音设备后再解码。两个条件可以按任意顺序满足。
+let painted = false, audioReady;
+const contextReady = new Promise(resolve => { audioReady = resolve; });
 
 function init() {
   ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -50,24 +53,31 @@ function init() {
   musicBus = ac.createGain();
   musicBus.gain.value = musicOn ? MIX.music : 0;
   musicBus.connect(master);
+  audioReady(ac);
 }
 
-// 素材字节：打包版内嵌在 window.EMBER_AUDIO（双击打开的 file:// 页面不能 fetch 旁边的文件），开发版去取文件
-function bytesOf(key) {
+// 离线版从单文件读取，网页和源码预览共用同一条相对路径。
+async function bytesOf(key) {
   const b64 = window.EMBER_AUDIO && window.EMBER_AUDIO[key];
   if (b64) {
     const s = atob(b64), u = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    return Promise.resolve(u.buffer);
+    return u.buffer;
   }
-  return fetch(CLIPS[key].src).then((r) => { if (!r.ok) throw new Error(`${r.status} ${CLIPS[key].src}`); return r.arrayBuffer(); });
+  const { src } = CLIPS[key];
+  const response = await fetch(src, { priority: 'low' });
+  if (!response.ok) throw new Error(`${response.status} ${src}`);
+  return response.arrayBuffer();
 }
 
 // 解码一首曲子，并算出循环区间 { buffer, loopStart, loopEnd }
 function load(key) {
-  if (loads[key]) return loads[key];
+  if (key in loads) return loads[key];
   loads[key] = bytesOf(key)
-    .then((bytes) => new Promise((ok, fail) => ac.decodeAudioData(bytes, ok, fail)))
+    .then(async (bytes) => {
+      const ctx = await contextReady;
+      return new Promise((ok, fail) => ctx.decodeAudioData(bytes, ok, fail));
+    })
     .then((buffer) => {
       const clip = { buffer, loopStart: 0, loopEnd: buffer.duration };
       const frames = CLIPS[key].frames;
@@ -80,14 +90,18 @@ function load(key) {
       }
       return clip;
     })
-    .catch((e) => { console.warn('背景音乐加载失败', key, e); return null; });
+    .catch((e) => {
+      loads[key] = null;
+      console.warn('背景音乐加载失败', key, e);
+      return null;
+    });
   return loads[key];
 }
 
 async function startMusic(key) {
   if (playing && playing.key === key) return;   // 已经在放
   const clip = await load(key);
-  if (!clip || want !== key || (playing && playing.key === key)) return;
+  if (!clip || !musicOn || want !== key || (playing && playing.key === key)) return;
   const t = ac.currentTime;
   const src = ac.createBufferSource(), gain = ac.createGain();
   src.buffer = clip.buffer;
@@ -101,11 +115,39 @@ async function startMusic(key) {
   playing = { key, src, gain };
 }
 
+function requestMusic() {
+  if (!painted || !musicOn || !want) return;
+  if (window.EMBER_AUDIO && !ac) return;   // 离线音频等交互后再展开
+  void startMusic(want);
+}
+
+// 先让菜单或直达对局画出来。支持 Paint Timing 时等待实际首屏内容，
+// 其他浏览器让出一帧。纯画布页面可能不报告 FCP，不能让音乐一直等。
+function afterFirstPaint() {
+  if (painted) return;
+  painted = true;
+  requestMusic();
+}
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  if (!window.PerformanceObserver?.supportedEntryTypes?.includes('paint') ||
+      performance.getEntriesByName('first-contentful-paint').length) return afterFirstPaint();
+  const observer = new PerformanceObserver(list => {
+    if (list.getEntriesByName('first-contentful-paint').length) finish();
+  });
+  const timer = setTimeout(finish, 1000);
+  function finish() {
+    observer.disconnect();
+    clearTimeout(timer);
+    afterFirstPaint();
+  }
+  observer.observe({ type: 'paint', buffered: true });
+}));
+
 // 唤醒声音设备；只能在有过用户手势之后调用
 export function wake() {
   if (!ac) init();
   if (ac.state === 'suspended') ac.resume();
-  if (want) startMusic(want);
+  requestMusic();
 }
 
 if (navigator.userActivation && navigator.userActivation.hasBeenActive) wake();
@@ -140,16 +182,18 @@ export const sound = {
   setMusic(v) {
     musicOn = v;
     save();
-    if (musicOn) wake();
+    if (musicOn) {
+      if (loads[want] === null) delete loads[want];
+      wake();
+    }
     if (musicBus) musicBus.gain.setTargetAtTime(musicOn ? MIX.music : 0, ac.currentTime, 0.1);
     return musicOn;
   },
   // 放背景音乐（循环）；同一首正在放就不动。还没唤醒就记下来，唤醒时再放
   music(key) {
     want = key;
-    if (!ac) return;
-    if (ac.state !== 'running') ac.resume().catch(() => {});
-    startMusic(key);
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+    requestMusic();
   },
   // 可以出声了：设备已唤醒且正在运行
   get live() { return on && !!ac && ac.state === 'running'; },

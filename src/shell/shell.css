@@ -39,7 +39,8 @@
 .sh-music .music-ico { display: block; }
 
 /* ── 主菜单：字标悬在线的上方，菜单落在线的下方 ── */
-.sh-home { position: absolute; inset: 0; transition: opacity 0.4s; animation: sh-in 1.6s ease-out both; }
+.sh-home { position: absolute; inset: 0; transition: opacity 0.4s; }
+.sh-mark { animation: sh-in 0.4s ease-out both; }
 @keyframes sh-in { from { opacity: 0; } }
 .sh-ui:not([data-screen="home"]) .sh-home { opacity: 0; pointer-events: none; }
 .sh-mark { position: absolute; left: 0; right: 0; top: calc(var(--line-y) - 22vh); margin: 0; text-align: center; font-size: clamp(15px, 2.26vw, 34px); text-shadow:0 0 32px #ffc59645; font-weight: 300; letter-spacing: 1.1em; text-indent: 1.1em; white-space: nowrap; }
@@ -101,7 +102,7 @@
   .sh-fac { grid-template-columns: 5px 1fr auto; }
   .sh-fac span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .sh-home, .sh-sheet { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sh-mark, .sh-sheet { animation: none; } }
 /* 清单页需要滚动时保留完整的按钮边界。 */
 .sh-sheet .sh-link { text-indent: 0; }
 

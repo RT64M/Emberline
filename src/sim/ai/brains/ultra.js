@@ -1,4 +1,5 @@
 // 只在开局读一次离线策略。对手特征来自公开阵容；不读种子、敌方指令或未来随机数。
+import { autoTarget } from '../../control.js';
 import { cruiseFactor, interceptOrbit } from '../kit.js';
 import { foe } from '../../relations.js';
 import basic from './basic.js';
@@ -87,11 +88,11 @@ function objective(w,F,sq,type,x,y,owner,unit,node,other) {
 }
 function ship(w,u,F) {
   if (F.ai.plan?.assault && F.id!=='ash' && !F.exile && !u.hangarParent && u.value &&
-      !F.ai.routes?.has(u) && u.ai.state!=='retreat' && u.cls!=='L' && w.player!==F &&
+      !F.ai.routes?.has(u) && u.ai.state!=='retreat' && u.cls!=='L' && autoTarget(F,u.squad) &&
       !w.core?.warned && !w.nodesFrozen) basic.combat.ship(w,u,F);
   else expert.combat.ship(w,u,F);
   const ai=F.ai;
-  if (!ai.plan?.corridor || F===w.player || F.exile || w.finale || w.nodesFrozen ||
+  if (!ai.plan?.corridor || !autoTarget(F,u.squad) || F.exile || w.finale || w.nodesFrozen ||
       u.hangarParent || !u.value || ai.routes?.has(u) || u.ai.state==='retreat' ||
       u.ai.state==='recover' || F.siege.active || u.squad?.recalled) return;
   const c=u.ctl, focus=u.ai.focus;

@@ -1,4 +1,4 @@
-// 数据层门面：统一出口 + 运行时覆盖入口。
+// 数据层门面：统一出口。先派生单位属性，再锁定共享表。
 import { BALANCE } from './balance.js';
 import { WEAPONS } from './weapons.js';
 import { HULLS } from './hulls.js';
@@ -30,25 +30,24 @@ deriveHulls();
 // 舰船与设施在模拟里都是「单位」，按 id 统一查。
 const UNIT_DEFS = { ...HULLS, ...FACILITIES };
 
-const REGISTRIES = { balance: BALANCE, weapons: WEAPONS, hulls: HULLS, facilities: FACILITIES, factions: FACTIONS, maps: MAPS, nodes: NODE_TYPES, reinforcements: REINFORCEMENTS, endlessReinforcements: ENDLESS_REINFORCEMENTS, endgames: ENDGAMES, superweapons: SUPERWEAPONS };
-
-function merge(dst, src) {
-  for (const k of Object.keys(src)) {
-    const v = src[k];
-    if (v && typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') merge(dst[k], v);
-    else dst[k] = v;
-  }
+// 只冻结配置对象。对局的资源、耐久、进度等状态继续独立更新。
+const locked = new WeakSet();
+export function freezeData(value) {
+  if (!value || typeof value !== 'object' || locked.has(value)) return;
+  locked.add(value);
+  Object.freeze(value);
+  for (const child of Object.values(value)) freezeData(child);
 }
 
-// 例：applyOverrides({ balance: { economy: { homeIncome: 10 } }, hulls: { helios_frigate: { hp: 500 } } })
-// 必须在 createWorld 之前调用。
+freezeData({
+  BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, MAPS,
+  NODE_TYPES, REINFORCEMENTS, ENDLESS_REINFORCEMENTS, ENDGAMES, SUPERWEAPONS,
+  UNIT_DEFS, SIDES, SPEEDS, SPARE_COLORS, DUPLICATE_MARKS,
+});
+
+// 老版离线工具仍会调用此接口。整批拒绝，避免部分生效或误报实验成功。
 export function applyOverrides(patch) {
-  for (const k of Object.keys(patch || {})) {
-    if (!REGISTRIES[k]) throw new Error(`未知的数据表：${k}`);
-    merge(REGISTRIES[k], patch[k]);
-    if (k === 'hulls') deriveHulls();
-    if (k === 'hulls' || k === 'facilities') Object.assign(UNIT_DEFS, HULLS, FACILITIES);
-  }
+  if (Object.keys(patch ?? {}).length) throw new Error('基础数值已锁定，无法覆盖数据表');
 }
 
 export { BALANCE, TIERS, TIER_INDEX, WEAPONS, HULLS, FACILITIES, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, ENDLESS_REINFORCEMENTS, ENDGAMES, SUPERWEAPONS, UNIT_DEFS };

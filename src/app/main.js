@@ -1,6 +1,7 @@
 // 入口：解析 URL、固定步长主循环、把模拟 / 渲染 / 界面接起来。
-import { FACTIONS, MAPS, SIDES, SPEEDS, validSpeed, applyOverrides } from '../data/index.js';
+import { FACTIONS, MAPS, SIDES, SPEEDS, validSpeed } from '../data/index.js';
 import { createWorld, step, hashWorld } from '../sim/world.js';
+import { delegateAll, fullyDelegated } from '../sim/player.js';
 import { brainIds, disposeBrains } from '../sim/ai/index.js';
 import { createCamera } from '../render/camera.js';
 import { createRenderer } from '../render/renderer.js';
@@ -10,8 +11,10 @@ import { createOrders } from './orders.js';
 import { bindInput } from '../ui/input.js';
 import { createHud } from '../ui/hud.js';
 import { createAudio } from '../ui/audio.js';
+import { createFrameBudget } from './frame-budget.js';
 
 const params = new URLSearchParams(location.search);
+const budget = createFrameBudget(params.get('quality'));
 const all = Object.keys(FACTIONS);
 
 function parseFactions() {
@@ -31,14 +34,13 @@ function parseBrains(n) {
   return ids.includes('challenge') ? ids : Array(n).fill(ids[0]);
 }
 
-// ?data={"balance":{...}} 可在不改代码的情况下覆盖任意数据表
-if (params.get('data')) { try { applyOverrides(JSON.parse(params.get('data'))); } catch (e) { console.warn('data 参数无效', e); } }
+if (params.has('data')) console.warn('基础数值已锁定，已忽略 data 参数');
 
 const canvas = document.getElementById('stage');
 const cam = createCamera();
 // ?render=canvas 强制用原生 Canvas 2D 绘制（默认 WebGL，不支持时自动退回）
 const renderer = createRenderer(canvas, { backend: params.get('render') === 'canvas' ? 'canvas' : 'webgl' });
-const effects = createEffects({ fancy: () => renderer.meshOn });
+const effects = createEffects({ fancy: () => renderer.meshOn, pressure: () => budget.level });
 const director = createDirector(cam);
 const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)');
 cam.reducedMotion = motionPref.matches;
@@ -69,6 +71,26 @@ const app = {
   get meshOn() { return renderer.meshOn; },
   canMesh: renderer.canMesh,
   toggleMesh() { renderer.setMesh(!renderer.meshOn); },
+  watch() {
+    const w = this.world;
+    if (!this.orders || w.over || (!fullyDelegated(w) && !delegateAll(w))) return;
+    input.reset();
+    this.orders = null;
+    if (!w.tick) {
+      director.setWorld(w);
+      this.paused = false;
+      this.clean = params.get('cinema') === '1';
+    } else director.setAuto();
+    hud.setMode();
+  },
+  commandSeat() {
+    const w = this.world;
+    if (this.orders || !w.player?.alive || w.over) return;
+    input.reset();
+    this.orders = createOrders(w);
+    hud.setMode();
+    this.camera.view('base');
+  },
   restart(newSeed) {
     if (newSeed) this.seed = (Math.random() * 1e9) >>> 0;
     start();
@@ -86,11 +108,13 @@ const app = {
 const hud = createHud(document.getElementById('hud'), cam, director, app);
 
 function start() {
+  const watching = app.world?.player && !app.orders;
   if (app.world) disposeBrains(app.world);
   app.world = createWorld({ seed: app.seed, factions: app.factions, map: app.map, ai: app.brains, player: app.player, endless: app.endless, endgame: app.endgame });
   if (app.world.endgameNote) console.info(`endgame=${app.world.endgameNote.wanted} needs at least ${app.world.endgameNote.minSides} sides; drew ${app.world.endgame.id} instead`);
   input.reset();
-  app.orders = app.world.player ? createOrders(app.world) : null;
+  if (watching) delegateAll(app.world);
+  app.orders = app.world.player && !watching ? createOrders(app.world) : null;
   app.endShown = false;
   app.endHold = 0;
   acc = 0;
@@ -100,10 +124,10 @@ function start() {
     while (!w.over && w.time < app.startAt) step(w);
     app.startAt = 0;
   }
-  app.paused = !!app.world.player && !app.world.over;
+  app.paused = !!app.orders && !app.world.over;
   renderer.setWorld(app.world);
   director.setWorld(app.world);
-  if (app.world.player) {
+  if (app.orders) {
     const F = app.world.player;
     director.setManual();
     cam.x = F.rally.x;
@@ -111,13 +135,14 @@ function start() {
     cam.zoom = cam.clampZoom(Math.min(cam.vw, cam.vh) / 2800);
   }
   hud.setWorld(app.world);
+  if (app.orders && !app.world.tick) app.command.frameStart(cam,app.world.player);
   const q = new URLSearchParams(location.search);
   q.set('seed', app.seed);
   // 直接双击打开（file://）时个别浏览器不允许改地址栏，失败就算了
   try { history.replaceState(null, '', location.pathname + '?' + q.toString()); } catch (e) { /* 不影响运行 */ }
   // 方便在控制台里核对可复现性
   window.emberline = {
-    app, cam, director, effects, renderer: renderer.backend, view: renderer,
+    app, cam, director, effects, budget, renderer: renderer.backend, view: renderer,
     hash: () => hashWorld(app.world),
     // 调试：直接快进若干秒（不等动画帧）
     advance: (secs) => { const w = app.world; for (let i = 0; i < secs * 30 && !w.over; i++) { tick(w); effects.update(w.dt, w); director.update(w.dt, w.dt); } return w.time; },
@@ -139,7 +164,8 @@ function tick(w) {
 
 let last = performance.now(), acc = 0;
 function frame(now) {
-  const realDt = Math.min(0.1, (now - last) / 1000);
+  const started = performance.now(), interval = now - last;
+  const realDt = Math.max(0, Math.min(0.1, interval / 1000));
   last = now;
   const w = app.world;
   input.update(realDt);
@@ -149,35 +175,47 @@ function frame(now) {
   if (running) {
     acc += realDt * app.speed;
     let steps = 0;
+    // 先完成 60Hz 下应推进的步数。延迟后的额外追帧分摊到后续帧，给输入、绘制和合成留时间。
+    const normal = Math.ceil(app.speed / (60 * w.dt));
     while (acc >= w.dt && steps < 16) {
       tick(w);
       acc -= w.dt;
       steps++;
+      if (acc >= w.dt && steps >= normal && performance.now() - started >= 8) break;
     }
-    if (steps === 16) acc = 0;   // 跟不上时丢弃积压，避免越积越多
+    // 最多保留 16 步的时间债；从不跳过模拟中的某一步。
+    acc = Math.min(acc, 16 * w.dt);
     simDt = steps * w.dt;
-    effects.update(simDt, w);
+    if (simDt > 0) effects.update(simDt, w);
     if (effects.screen.kick) { cam.shake = Math.max(cam.shake, effects.screen.kick * Math.min(1.5, cam.zoom * 2)); effects.screen.kick = 0; }
   }
-  const alpha = running ? acc / w.dt : 1;
+  const alpha = running ? Math.min(1, acc / w.dt) : 1;
   director.update(realDt, simDt, alpha, { paused: app.paused, speed: app.speed });
   audio.update(w, realDt);   // 持续音（黑洞低吼）跟着镜头调音量与声像
   app.orders?.prune();
   renderer.draw(w, cam, alpha, { orders: app.orders, effects, clean: app.clean, follow: director.followed, time: now / 1000 });
   hud.refresh(realDt);
   if (w.over && !app.paused) app.endHold += realDt;
-  const ending = director.state.mode === 'auto' && !w.player;
+  const ending = director.state.mode === 'auto' && !app.orders;
   const framed = director.state.cue?.kind === 'over' && director.state.dwell >= 2.2;
   if (w.over && !app.endShown && w.time >= w.endTime + 3.5 &&
       (!ending || (app.endHold >= 3.5 && framed) || app.endHold >= 7)) {
     app.endShown = true;
     hud.showEnd();
   }
+  const previous = budget.level;
+  budget.sample(interval, performance.now() - started, document.hidden);
+  if (budget.level !== previous) applyQuality();
   requestAnimationFrame(frame);
 }
 
-window.addEventListener('resize', () => renderer.resize(cam));
-renderer.resize(cam);
+function applyQuality() {
+  renderer.resize(cam, budget.level);
+  document.getElementById('hud').classList.toggle('low-cost', budget.level > 0);
+}
+
+window.addEventListener('resize', applyQuality);
+applyQuality();
 const input = bindInput(canvas, cam, director, app);
 start();
 requestAnimationFrame(frame);

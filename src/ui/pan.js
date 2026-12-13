@@ -22,7 +22,7 @@ export function createPan(cam, director, app) {
   function down(e) {
     const k = keyOf(e);
     if (k === 'shift') fast = true;
-    if (!directions.has(k) || (!app.world.player && k.length === 1)) return false;
+    if (!directions.has(k) || (!app.orders && k.length === 1)) return false;
     if (coast || glide || director.state.mode !== 'manual') manual();
     fast = !!e.shiftKey;
     keys.add(k);
@@ -74,6 +74,17 @@ export function createPan(cam, director, app) {
     const f = Math.min(1, 1800 / Math.hypot(x,y));
     vx = x * f; vy = y * f; coast = true;
   }
+  // 仅星图上的鼠标悬停或框选可以推屏。越靠近边缘越快，斜向速度封顶。
+  function edge(pointer, dt) {
+    if (!pointer || keys.size || glide || coast || director.state.mode !== 'manual') return;
+    if (pointer.x < 0 || pointer.y < 0 || pointer.x > cam.vw || pointer.y > cam.vh) return;
+    const margin = 18;
+    const axis = (p, size) => p < margin ? p / margin - 1 : Math.max(0, 1 - (size-p) / margin);
+    const x = axis(pointer.x,cam.vw), y = axis(pointer.y,cam.vh);
+    if (!x && !y) return;
+    const distance = PAN.speed * Math.min(dt,0.06) / Math.max(1,Math.hypot(x,y));
+    shift(x*distance, y*distance);
+  }
   function update(dt) {
     if (!keys.size && !vx && !vy && !glide) return;
     if (app.world.over || director.state.mode !== 'manual') return reset();
@@ -101,5 +112,5 @@ export function createPan(cam, director, app) {
     if (!keys.size && Math.hypot(vx,vy) < (coast ? 20 : 4)) { vx = vy = 0; coast = false; }
     shift(vx * dt, vy * dt);
   }
-  return { down, reset, manual, shift, view, glideTo, fling, update };
+  return { down, reset, manual, edge, shift, view, glideTo, fling, update };
 }

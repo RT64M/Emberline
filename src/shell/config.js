@@ -1,6 +1,6 @@
 // 对局配置：菜单里选的东西 ⇄ 地址栏参数 ⇄ 上次的选择。
-// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / mode / endgame / data / ai），这里只负责生成，不负责解析。
-// 另有两个不算对局参数的：lang（界面语言，i18n/lang.js 解析）与 render=canvas（强制用 Canvas 2D 绘图，app/main.js 解析）。
+// 参数名与取值范围以 app/main.js 的解析为准（seed / factions / n / map / speed / mode / endgame / ai），这里只负责生成，不负责解析。
+// 独立于对局的参数：lang（界面语言）、render=canvas（强制 Canvas 2D）和 quality=full/lite（锁定画质）。
 // 单独带它们仍然先进封面；改写地址时原样带上（见 carried）。
 import { FACTIONS, MAPS, SIDES, SPEEDS, validSpeed } from '../data/index.js';
 import { FORCED } from '../i18n/lang.js';
@@ -11,7 +11,7 @@ export const ATLAS_ENABLED = false;
 // 只向编排开放内置难度，旧链接和旧存档始终默认为中档。
 export const LEVELS = ['basic','default','expert','ultra'];
 export const MODES = ['standard', 'endless'];     // 标准：终局决战决出胜负；无间断：没有决战、没有出局（mode=endless）
-const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'mode', 'endgame', 'data', 'ai', 'player'];
+const MATCH_PARAMS = ['seed', 'factions', 'n', 'map', 'speed', 'mode', 'endgame', 'ai', 'player'];
 const STORE_KEY = 'emberline.menu';
 
 export const factionIds = () => Object.keys(FACTIONS);
@@ -74,7 +74,12 @@ export const randomSeed = () => String((Math.random() * 1e9) >>> 0);
 function carried() {
   const q = new URLSearchParams();
   if (FORCED) q.set('lang', FORCED);
-  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('render') === 'canvas') q.set('render', 'canvas');
+  if (typeof location !== 'undefined') {
+    const params = new URLSearchParams(location.search);
+    if (params.get('render') === 'canvas') q.set('render', 'canvas');
+    const quality = params.get('quality');
+    if (quality === 'lite' || quality === 'full') q.set('quality', quality);
+  }
   return q;
 }
 

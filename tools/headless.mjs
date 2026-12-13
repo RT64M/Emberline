@@ -9,6 +9,7 @@
 //   加 --motion 逐局输出 JSON（含 5 秒滑窗卡住舰船 tick 数），可配合 --versus
 //   加 --endless 跑无间断模式（不会结束，配合 --max 指定跑多少秒）
 //   加 --endgame classic|core|invasion 指定终局机制（不写按种子抽）
+import './balance-lock.mjs';
 import { createWorld, step, hashWorld } from '../src/sim/world.js';
 import { FACTIONS, UNIT_DEFS } from '../src/data/index.js';
 import { tr } from '../src/i18n/lang.js';

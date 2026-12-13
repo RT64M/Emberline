@@ -8,7 +8,8 @@
     "check": "node tools/headless.mjs --check",
     "i18n": "node tools/i18n-check.mjs",
     "build": "node tools/build.mjs",
-    "serve": "python3 -m http.server 5173"
+    "serve": "python3 -m http.server 5173",
+    "balance:check": "node tools/balance-lock-test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

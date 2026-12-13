@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 ## 在线观战
 
 - **在线体验**：<https://rt64m.github.io/Emberline/>
-- **离线运行**：下载仓库后直接双击打开 `index.html`，零依赖、免安装、可离线运行。
+- **离线运行**：只需保存 [offline.html](offline.html) 并双击打开。音乐、图形与程序都在这个文件内。
 - **双语界面**：内置中文与英文，默认跟随浏览器语言自动切换，也可通过网址参数 `?lang=zh` 或 `?lang=en` 手动指定。
 
 ## 四大势力
@@ -61,6 +61,7 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 - **流亡与复国**：母星遭毁后，残存舰队会发起绝地反扑。在倒计时内夺回母星遗址，即可重建母星重返战局；反之则彻底覆灭。
 - **终局决战**：战局中后期恒星风暴将逐步剥离母星防护；进入终局决战后，全场经济、产线与科研全面停摆，所有幸存舰队倾巢而出，决出星域最后的归属。
 - **终局抽签**：除了终局决战，每局还会按种子抽一种强制结束的方式，开局写在右上角规则栏里：
+  - 全场均为低档 AI 的标准局采用独立的终局时间表，具体时间见右上角规则栏。
   - **经典**：只有终局决战。
   - **星核争夺**：6:00 地图中心升起星核（5:30 预告）。占领圈里只有一方舰船时，这一方的进度上涨，圈里舰船越值钱涨得越快；敌对双方同在圈里则冻结，空圈不回落。各家进度分开累计，先占满的一方直接获胜，终局决战期间也照样有效。
   - **外敌入侵**（仅 4 方及以上的对局会抽到；方数不够时指定它会改抽其他机制）：来自异次元的「深渊军团」，武器是电弧与引力，护盾不在船上，而是由基地和大舰向外撑开一大片力场：从圈外射来的炮弹和导弹在力场边缘就被拦下，冲进圈里开火的舰船则可以绕过它。6:00 预告，6:30 起深渊先遣队从战力最低的一家开始，每隔 14 秒在下一家母星后方登陆骚扰，一股比一股强；先遣队只骚扰，打不下任何建筑（最多打到三成船体），此时各家照常互相攻击；深渊军团从裂隙里撕开空间现身，进场方式和各家的跃迁不同；8:00 地图中心炸开一个黑洞，把附近的舰船拉向中心，掉进视界即毁，中心节点被吞没；黑洞散去后露出深渊巢门、两座魔铸船坞、深渊之主和主力舰队，全场就此停火、联手迎敌。之后每隔一段时间又会张开 2–4 道小裂隙（随方数增加），各露出一座裂隙前哨和一支小舰队。深渊舰队独占一个节点一段时间后会吞噬它（高价值中继站、锻炉，永久消失）或抽干它（一大笔钱，用来在船坞造舰）。各家局势不利时会得到额外增援：自家母星告急时各自触发，联军总战力被入侵者压过时全体再来一次。最后一道裂隙打开后入侵者逐渐狂暴。入侵没有时限，打到入侵者的舰船与建筑全灭或所有势力覆灭为止，按入侵期间的得分排名决胜：击毁小型入侵舰得 1 分、中型 3 分、大型 8 分、母舰 30 分，巢门 40 分、船坞与前哨各 15 分，按各家造成的伤害比例分摊。入侵局没有终局决战。
@@ -72,11 +73,11 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 
 ### AI 强度
 
-「编排 → AI 强度」提供低、中、高和 Ultra 四个选项。全场 AI 和玩家交给 AI 的舰队共用同一档。手动命令、科研滑块和自动建造仍由玩家控制。
+「编排 → AI 强度」提供低、中、高和 Ultra 四个选项。全场 AI 和玩家交给 AI 的舰队共用同一档。可只委托战术，或把战略与战术一起交给 AI。经济另设开关。
 
 | 档位 | 行为 |
 |---|---|
-| 低（basic） | 固定科研比例，轮换造舰，先占两处节点再进攻。遇敌直追，进入自身常用射程后停船，不利用射程拉扯。 |
+| 低（basic） | 一支出击队，先占两处节点，直追近敌。多人局优先就近占空点，受围时可先造负担得起的舰船。守点时限制远追。入侵先遣阶段收拢，联防后减少科研、优先迎击有价值的入侵目标。各阵营共用策略。 |
 | 中（default） | 原版阵营策略，也是旧存档和未指定难度的默认值。 |
 | 高（expert） | 在原版基础上，根据本局敌情趋势调整排产，估算目标抵达时间、增援和后续节点价值，调派快舰分头占点，协调多队和集火。 |
 | Ultra（ultra） | 根据阵营和对手加载离线模拟选出的策略，调整侦察、研发、舰队构成和进攻时机。 |
@@ -88,9 +89,12 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 在 **编排 → 指挥席** 选择要指挥的势力，再点「玩家指挥」开战。标准和无间断都能玩，选择「观战」就回到全自动。指挥局开局暂停，可先规划再按空格开始。
 
 - **分配资金**：指挥舱的滑块决定每笔收入中用于科研筹款的比例，其余计入可用资金。筹满后研发计时，期间收入全额入账。可用存款一次补足差额。
-- **建造**：默认辅助建造，不接管预算或出征。关闭「自动建造」可攒钱，在指挥舱里造已解锁的战舰、船坞和防御平台。已下单的项目继续生产。新舰在母星附近待命。
-- **指挥**：左键点选或框选己舰，Shift 加选，右键空地移动、节点占领、敌方集火。可在小地图右键下令。中键、右键或 Alt + 左键拖动平移，滚轮缩放。双击己舰选中视野内同型号舰船；舰队列表单击选整队，双击定位。触屏拖动平移，长按拖动框选，轻点下令，双指缩放；竖屏点资金打开经济、下单、舰队抽屉。
-- **拆分与托管**　点底部选中信息打开舰队面板。按 V 或点「拆分舰队」，整队交错平分，选中部分舰船时只分出所选舰船。新队自动选中，继承手动命令，从待命队或 AI 队分出时原地停舰。按 T 或点「交给 AI」让选中的舰船自主行动。多队独立托管，新造舰船仍待命。选中托管舰船再按 T 可收回并停舰，也可直接下达新命令接管。暂停时可操作，AI 在恢复推演后决策。
+- **全托管观战**　开局直接点「全托管观战」，或同时开启经济和全军战略并交还所有手动分队。游戏按当前强度使用完整 AI，显示观战界面。按 P 或点底栏时钟返回指挥舱，AI 会持续执行，直到你收回权限或改令。中途移交保留已有订单、进度和战况。观战时重开仍是全托管。
+- **建造**：默认辅助建造，不接管预算或出征。关闭「仅自动建造」可攒钱，在指挥舱里造已解锁的战舰、船坞和防御平台。已下单的项目继续生产。未托管全军战略时，新舰在母星附近待命。
+- **指挥**：左键点选或框选己舰，Shift 加选，右键空地移动、节点占领、敌方集火。可在小地图右键下令。鼠标移到星图屏幕边缘可连续平移，框选时也有效。也可用中键、右键或 Alt + 左键拖动平移，滚轮缩放。双击己舰选中视野内同型号舰船；舰队列表单击选整队，双击定位。触屏拖动平移，长按拖动框选，轻点下令，双指缩放；竖屏点左下角「指挥舱」打开托管、科研与建造、舰队面板。
+- **拆分与托管**　点底部选中信息打开舰队面板。按 V 或点「拆分舰队」，整队交错平分，选中部分舰船时只分出所选舰船。新队自动选中，继承手动命令，从待命队或 AI 队分出时原地停舰。按 T 或点「托管选区」交出选中舰船的战略和战术。选中受托舰船再按 T 可收回并停舰，也可直接下达新命令接管。暂停时可操作，AI 在恢复推演后决策。
+- **经济托管**　AI 按本局强度分配科研预算、排产和安排设施。托管时仍可手动下单。关闭后恢复之前的科研比例与「仅自动建造」偏好，已付款的项目继续。
+- **战略与战术**　指挥舱顶部开关管理全军和后续新舰。「舰队」页可逐队设置，混合时显示实际托管舰数。你定目标时，战术可手动或交给 AI。AI 负责战略时也必须负责该队的战术，战术按钮锁定。收回战略后可重新调整。关闭全军战略会收回受托编队并停舰，预备队恢复集结。手动战术仍保留舰载机和自动开火。
 - **视角**：WASD 或方向键平移，Shift 加速；暂停时也可移动。Home 回母星，F 定位选区，连按 F 跟随，0 看全局，C 切换导演镜头。小地图可点按或拖动。
 - **快捷键**：Q 全选，X 停舰，H 回防，Esc 取消选择，空格暂停或继续，? 查看按键。对局中 N / R 请在 1.5 秒内按两次确认。舰载机和近防自动运行，流亡时自动回防。R 重开相同初始局面，不重演手动操作。
 
@@ -133,17 +137,22 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 | `ai` | `?ai=expert` | 全场统一使用 basic（低）、default（中）、expert（高）或 ultra，缺省为中。旧混合链接取第一席。 |
 | `lang` | `?lang=en` | 界面语言（`zh` 或 `en`） |
 | `render` | `?render=canvas` | 改用 Canvas 2D 绘图（默认用 WebGL，设备不支持时会自动改用 Canvas 2D；画面个别异常时可试） |
+| `quality` | `?quality=lite` | 默认按负载自动调节画质。[低配模式](https://rt64m.github.io/Emberline/?quality=lite)锁定最低渲染档，`full` 锁定完整画质。G 键仍可切换画风。 |
 
 示例：`https://rt64m.github.io/Emberline/?n=4&seed=7`
 
 ## 本地构建与命令行模拟
 
-如需本地预览源码、重新打包单文件 `index.html`，或以无界面模式运行批量模拟：
+构建和命令行模拟都会检查基础数值。运行 `npm run balance:check` 可验证开局配置。游戏忽略网址中的 `data` 参数。
+
+网页版 `index.html` 先显示菜单，再异步请求 `assets/audio/bgm_orbit.mp3`。首次交互后才会播放。关闭音乐时不会预载，下载失败也能直接开战。部署时保持 HTML 与 `assets/` 的相对位置。
+
+桌面浏览器默认使用模型模式。按 G 切换画面，拉近镜头查看舰体。没有可用的硬件加速 WebGL 或指定 `?render=canvas` 时，游戏使用几何图形。
 
 ```bash
 npm install
-npm run serve   # 启动本地预览：http://localhost:5173/dev.html
-npm run build   # 重新生成独立的 index.html
+npm run build   # 生成网页版 index.html 和单文件离线版 offline.html
+npm run serve   # 网页版 http://localhost:5173/，源码预览 /dev.html
 ```
 
 无界面模拟（需 Node.js）：
@@ -185,7 +194,7 @@ https://github.com/user-attachments/assets/1bfcc7c6-c012-4f62-b36f-4fcb9f4d85d6
 ## Watch Online
 
 - **Play online**: <https://rt64m.github.io/Emberline/>
-- **Run offline**: download the repository and double-click `index.html`. No dependencies, no install, works offline.
+- **Run offline**: save [offline.html](offline.html) and double-click it. The game, visuals and music are all in that one file.
 - **Bilingual UI**: Chinese and English built in. It follows your browser language by default; force one with the URL parameter `?lang=zh` or `?lang=en`.
 
 ## Four Factions
@@ -233,6 +242,7 @@ Every faction starts with small ships and unlocks stronger classes as its tech l
 - **Exile and restoration**: when a home planet is destroyed, its surviving fleet launches a last stand. Retake the ruins before the countdown ends to rebuild the home planet and rejoin the war; otherwise the faction is wiped out.
 - **Final battle**: in the mid-to-late game a stellar storm strips away home planet protection. Once the final battle begins, economy, production and research all stop, and every surviving fleet sorties to decide who owns the sector.
 - **Endgame draw**: besides the final battle, every match draws one more way to force an end from its seed, shown in the rules panel at top right:
+  - Standard matches where every AI is set to Low use a separate endgame schedule. Check the rules panel for the exact times.
   - **Classic**: the final battle only.
   - **Core Seizure**: a core rises at the center of the map at 6:00 (announced at 5:30). While only one side has ships in its circle, that side's progress fills, faster the more valuable the ships inside; rivals in the circle together freeze it, and an empty circle never drains. Each side fills its own bar, the first to fill it wins outright, and the core still counts during the final battle.
   - **Incursion** (only drawn with four or more sides; asking for it with fewer draws another mechanism instead): the Abyssal Legion, demons from beyond the rift, fight with arcs and gravity; their shields are not on the hulls but spread as wide fields from their bases and big ships: shells and missiles from outside are stopped at the field's edge, while ships that push inside to fire bypass it. Announced at 6:00; from 6:30 abyssal raiders land behind one home planet every 14 seconds, weakest side first and each wave stronger than the last; they only harass and cannot take any structure (they stop at 30% hull), while the sides keep fighting each other. The Legion tears its way out of space rather than warping in like the factions; at 8:00 the center of the map tears open into a black hole that drags nearby ships in and destroys whatever crosses the event horizon, swallowing the central node. When it fades, the Abyssal Gate, two Hellforges, the Archfiend and the main fleet stand in its place, and every side ceases fire to fight them together. Later 2–4 smaller rifts open (more with more sides), each leaving a Rift Outpost and a small fleet. An abyssal fleet holding a node alone for a while devours it (rich relays and forges, gone for good) or drains it (a big sum spent at its forges). Sides in trouble get extra reinforcements: each when its home world is under threat, and all of them once more when the invaders outgun the alliance. After the last rift opens the invaders grow enraged. There is no time limit: it goes on until every invader ship and structure or every faction is gone, and the sides are ranked by score earned during the invasion — 1 for a small invader, 3 medium, 8 large, 30 for the mothership, 40 for the Gate and 15 for each forge or outpost, split by each side's share of the damage dealt. Incursion matches have no final battle.
@@ -252,10 +262,11 @@ Low uses a simple decision tree and direct pursuit. Mid keeps the original facti
 
 Select a faction under **Arrange → Control**, then choose **Command**. Both Standard and Endless support play. Select Watch for a fully automated match. Command starts paused; press Space when ready.
 
+- **Spectate** gives the whole seat to the selected AI and opens the spectator interface. Switching on both economy and strategy does the same once every fleet is delegated. Press P or click the clock to reopen command. The AI keeps going until you take control or issue an order. Switching mid-match preserves progress and paid orders. Restarts in this view stay automated.
 - **Budget:** The slider diverts a percentage of income toward the next technology. All income goes to your balance during timed research. You may pay the remainder from savings.
 - **Production:** Auto-build spends available credits, not the research fund. Turn it off to save up and place your own orders for unlocked ships, yards and platforms. Existing orders finish normally. New ships muster near home.
-- **Split and delegate** — Click the selection summary to open Fleet. V splits a full group in half or detaches a selected subset. The new group stays selected and copies manual orders. Ships detached from AI or reserve hold position. T gives the selection to the AI. Groups stay separate and new ships stay in reserve. Select AI ships and press T again to take over and stop, or issue any manual order. AI decisions resume when play resumes.
-- **Orders:** Click or drag to select ships, Shift to add. Right-click space to move, a node to capture or an enemy to focus. The minimap also accepts orders. Middle-drag, right-drag or Alt-drag to pan. Double-click a ship to select that model in view, or select a whole group in the fleet list. On touch, drag to pan, hold and drag to select, tap to order and pinch to zoom. Tap credits to open the portrait drawer.
+- **Split and delegate** — Click the selection summary to open Fleet. V splits a full group in half or detaches a selected subset. The new group stays selected and copies manual orders. Ships detached from AI or reserve hold position. T gives the selection to the AI. Groups stay separate and new ships stay in reserve unless you delegate the entire fleet. Select AI ships and press T again to take over and stop, or issue any manual order. AI decisions resume when play resumes.
+- **Orders:** Click or drag to select ships, Shift to add. Right-click space to move, a node to capture or an enemy to focus. The minimap also accepts orders. Move the pointer to a screen edge to pan, including during box selection. You can also drag with the middle or right button or hold Alt while dragging. Double-click a ship to select that model in view, or select a whole group in the fleet list. On touch, drag to pan, hold and drag to select, tap to order and pinch to zoom. Tap credits to open the portrait drawer.
 - **Camera:** Use WASD or arrows, even when paused. Hold Shift to speed up. Home centers on your base, F centers on the selection (twice to follow), 0 fits the field, C toggles the director. Click or drag the minimap.
 - **Keys:** Q selects all, X stops, H recalls, Esc clears selection, Space pauses or resumes, ? shows shortcuts. Press N / R twice within 1.5 seconds to confirm a restart. Carrier craft and point defense are automatic. Exile forces a recall. R restarts the same initial conditions without replaying your inputs.
 
@@ -298,17 +309,22 @@ Add these parameters to skip the title menu and jump straight into a match, hand
 | `ai` | `?ai=expert` | One level for everyone. Use basic, default (Mid), expert or ultra. Legacy lists use the first value. |
 | `lang` | `?lang=en` | UI language (`zh` or `en`) |
 | `render` | `?render=canvas` | Draw with Canvas 2D (WebGL is the default and falls back to Canvas 2D automatically when unsupported; try this if something looks off) |
+| `quality` | `?quality=lite` | Quality adapts to load by default. [Lite mode](https://rt64m.github.io/Emberline/?quality=lite) locks the lowest detail level. Use `full` for full quality. G still switches visual styles. |
 
 Example: `https://rt64m.github.io/Emberline/?n=4&seed=7`
 
 ## Local Build and Command-Line Simulation
 
-To preview the source locally, rebuild the single-file `index.html`, or run batch simulations headless:
+Builds and command-line simulations check the base values. Run `npm run balance:check` to verify match settings. The game ignores the `data` URL parameter.
+
+The web build shows the menu before requesting `assets/audio/bgm_orbit.mp3` in the background. Playback waits for user input. Disabling music skips the download, and a failed download never blocks a match. Deploy `index.html` alongside the `assets/` directory.
+
+Desktop browsers default to models. Press G to switch styles and zoom in to see the hulls. The game uses shapes when hardware-accelerated WebGL is unavailable or the URL specifies `?render=canvas`.
 
 ```bash
 npm install
-npm run serve   # local preview: http://localhost:5173/dev.html
-npm run build   # regenerate the standalone index.html
+npm run build   # generate the web page index.html and standalone offline.html
+npm run serve   # open http://localhost:5173/ for the web build or /dev.html for the source preview
 ```
 
 Headless simulation (requires Node.js):

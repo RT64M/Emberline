@@ -16,6 +16,7 @@ export function bindInput(canvas, cam, director, app) {
     canvas.style.cursor = '';
   }
   window.addEventListener('blur', reset);
+  window.addEventListener('resize', reset);
   document.addEventListener('visibilitychange', reset);
   document.addEventListener('focusin', e => {
     if (e.target.matches?.('input,select,textarea,[contenteditable=true]')) reset();
@@ -36,7 +37,7 @@ export function bindInput(canvas, cam, director, app) {
     return { x:(a.x+b.x)/2, y:(a.y+b.y)/2, d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)) };
   }
   function zoom(x, y, f) {
-    if (!app.world.player && director.state.mode === 'follow') cam.zoomAt(cam.vw/2,cam.vh/2,f);
+    if (!app.orders && director.state.mode === 'follow') cam.zoomAt(cam.vw/2,cam.vh/2,f);
     else { pan.manual(); cam.zoomAt(x,y,f); }
   }
   canvas.addEventListener('contextmenu', e => { e.preventDefault(); pan.reset(); });
@@ -62,7 +63,7 @@ export function bindInput(canvas, cam, director, app) {
       orders.hover = null;
       pan.manual();
     }
-    start = { x,y, anchor:point(x,y), zoom:cam.zoom, orders,touch,right,select,
+    start = { x,y, anchor:point(x,y), zoom:cam.zoom, orders,touch,right,select,mouse:e.pointerType === 'mouse',
       add:e.shiftKey || orders?.add, slop:touch ? 10 : 4, reach:touch ? 28 : 18,
       t:performance.now(), moved:false, multi:false };
     if (orders && touch && !select && !pick(start.anchor,start.reach)) {
@@ -76,7 +77,7 @@ export function bindInput(canvas, cam, director, app) {
   canvas.addEventListener('pointermove', e => {
     const x = e.clientX, y = e.clientY, p = pts.get(e.pointerId);
     if (!p) {
-      if (!pts.size && e.pointerType !== 'touch') cursor = {x,y};
+      if (!pts.size && !e.buttons && e.pointerType !== 'touch') cursor = {x,y,mouse:e.pointerType === 'mouse'};
       return;
     }
     const s = start;
@@ -163,7 +164,7 @@ export function bindInput(canvas, cam, director, app) {
 
   app.requestRestart = newSeed => {
     const now = performance.now();
-    if (app.world.player && !app.world.over && (restart?.newSeed !== newSeed || now-restart.t>1500)) {
+    if (app.orders && !app.world.over && (restart?.newSeed !== newSeed || now-restart.t>1500)) {
       restart = {newSeed,t:now};
       app.command?.confirm(newSeed);
       return;
@@ -178,8 +179,10 @@ export function bindInput(canvas, cam, director, app) {
     if (el.closest?.('button,input,summary') && (key === ' ' || key === 'enter')) return;
     if ((!start?.moved || start.select) && !app.world.over && pan.down(e)) return;
     if (e.repeat && !['+','=','-'].includes(key)) return;
-    const k = app.world.player ? keyOf(e) : key;
-    if (!app.world.player && (k === 'h' || (k === 'escape' && app.clean))) {
+    const k = app.orders ? keyOf(e) : key;
+    if (!app.orders && app.world.player && keyOf(e) === 'p') {
+      app.commandSeat();
+    } else if (!app.orders && (k === 'h' || (k === 'escape' && app.clean))) {
       app.toggleCinema();
     } else if (k === 'escape') {
       if (start) reset();
@@ -189,10 +192,10 @@ export function bindInput(canvas, cam, director, app) {
       pan.manual();
       if (k === 'q') o.all();
       else o.send(({x:'stop',h:'return',v:'split',t:'control'})[k]);
-    } else if (k === 'home' && app.world.player) pan.view('base');
+    } else if (k === 'home' && app.orders) pan.view('base');
     else if (k === ' ') app.togglePause();
     else if (k >= '1' && k <= '5') app.setSpeed(app.speeds[+k-1]);
-    else if (k === 'a' && !app.world.player) director.setAuto();
+    else if (k === 'a' && !app.orders) director.setAuto();
     else if (k === 'c') {
       if (director.state.mode === 'auto') pan.manual();
       else director.setAuto();
@@ -215,6 +218,10 @@ export function bindInput(canvas, cam, director, app) {
       const p = start.anchor;
       if (Math.hypot(cam.toScreenX(p.x)-start.x,cam.toScreenY(p.y)-start.y)>24 ||
           Math.abs(cam.zoom/start.zoom-1)>0.05) start.viewChanged = true;
+    }
+    if (o.active && !document.hidden) {
+      const edge = start?.mouse && o.box ? {x:o.box.x2,y:o.box.y2} : cursor?.mouse ? cursor : null;
+      pan.edge(edge,dt);
     }
     if (o.box && start) {
       o.box.x1 = cam.toScreenX(start.anchor.x);

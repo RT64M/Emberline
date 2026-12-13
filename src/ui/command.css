@@ -1,5 +1,8 @@
 /* 指挥席。顶栏和控制条沿用实时测量的高度，中部始终留给星图。 */
 #stage:has(+ #hud.commanding) { cursor:crosshair }
+#hud:not(.commanding) .cmd, #hud:not(.commanding) .brand .glyph { display:none!important }
+#hud .assign .watch-all { color:var(--own); border:1px solid var(--edge,var(--line)); padding:3px 8px; min-height:26px; font-size:11px; letter-spacing:0 }
+.cmd .assign .ai-level { margin-right:auto; letter-spacing:0 }
 #hud.commanding {
   --deck:296px; --gap:14px; --map:188px;
   --above:calc(var(--ctl-h,44px) + 22px); --below:calc(var(--top-h,110px) + 12px);
@@ -9,7 +12,7 @@
 @media (min-width:901px) and (min-height:561px) {
   .commanding .top { gap:12px }
   .commanding .meta { padding-top:0; width:142px; font-size:10px }
-  .commanding .meta .rule { margin-top:4px }
+  .commanding .meta :is(.rule,.lvl) { margin-top:4px }
   .commanding .meta b { display:inline; margin-left:6px; font-size:11px }
   .commanding .meta .rule i:not(.egs) { display:none }
   .commanding .card { container-type:inline-size; padding:6px 9px }
@@ -60,6 +63,28 @@
   display:flex; flex-direction:column; overflow:hidden; z-index:2;
 }
 .cmd .cmd-dock { border-left:2px solid var(--own) }
+.cmd-scroll { display:flex; flex-direction:column; min-height:0 }
+.cmd-scroll > :not(.cmd-body),.cmd-dock > :not(.cmd-scroll) { flex-shrink:0 }
+/* AI 托管：三行开关，沿用面板原有的分节线、按钮与势力色。 */
+.cmd .assign { padding:9px 12px 7px; border-top:1px solid var(--line); font-size:12px }
+.assign .pair { margin-bottom:3px }
+.cmd .role { display:flex; width:100%; align-items:center; gap:8px; padding:5px 6px; border:0; border-radius:6px; background:none; text-align:left; font-size:12px; color:#c7d2e7 }
+.cmd .role b { font-weight:600; white-space:nowrap }
+.cmd .role small { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cmd .role span { font-size:11px; color:#97a9c5; white-space:nowrap }
+.cmd .role i { position:relative; flex:none; width:26px; height:14px; border-radius:14px; background:#94b1db24 }
+.cmd .role i:after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#aab8cf; transition:transform .15s }
+.cmd .role[aria-checked=true] span { color:var(--own) }
+.cmd .role[aria-checked=true] i { background:var(--own) }
+.cmd .role[aria-checked=true] i:after { transform:translateX(12px); background:#081020 }
+.cmd .role:hover:enabled { color:white; background:#abc6ff24 }
+.cmd .role[aria-checked=true]:disabled { opacity:.75 }
+.cmd .tabs { display:flex; gap:4px; padding:0 10px 8px }
+.cmd .tabs .btn { flex:1 }
+.cmd .tabs .btn { background:#6986aa1a }
+.cmd .tabs .btn.on { color:#081020; background:var(--own) }
+.cmd .tabs b { font-weight:500 }
+.cmd-dock[data-page="2"] [data-page="0"],.cmd-dock[data-page="0"] [data-page="2"] { display:none }
 .cmd .cmd-head {
   color:var(--own); background:linear-gradient(110deg,color-mix(in srgb,var(--own) 13%,transparent),transparent);
   display:flex; align-items:center; gap:8px; padding:9px 12px; min-height:44px; border:none; width:100%;
@@ -69,7 +94,7 @@
 .cmd .funds { color:var(--gold); font-size:22px; line-height:1.15; font-weight:600 }
 .cmd .income { color:var(--gain); font-size:11px }
 .cmd .caret { font-size:17px; color:var(--text); margin-left:3px }
-.cmd .ratio,.cmd .tabs,.cmd .wallet,.cmd .touch-only,.cmd-bar :is([data-act=box],[data-act=add]) { display:none }
+.cmd .ratio,.cmd .wallet,.cmd .touch-only,.cmd-bar :is([data-act=box],[data-act=add]) { display:none }
 .cmd-dock.folded .ratio { display:inline; color:var(--lab) }
 .cmd-dock.folded .funds { font-size:17px }
 .cmd-dock.folded > :not(.cmd-head) { display:none }
@@ -111,6 +136,9 @@
 .cmd .groups .marked { background:color-mix(in srgb,var(--own) 14%,transparent) }
 .cmd .groups .btn:first-child { flex:1; display:flex; position:relative; gap:7px; align-items:center; min-width:0; padding:6px 7px 9px }
 .cmd .groups .btn:last-child { font-size:17px; min-width:32px }
+.cmd .groups :is(.fleet-ai,.fleet-combat) { font-size:11px; padding:3px 6px; margin:3px 1px; border:1px solid #9dbdfa24 }
+.cmd .groups .btn[aria-pressed=true] { color:var(--own); background:color-mix(in srgb,var(--own) 12%,transparent); border-color:var(--own); opacity:1 }
+.cmd .fleet .pair small { max-width:50%; text-align:right }
 .cmd .groups em { font-style:normal; color:var(--own); font-weight:600 }
 .cmd .groups span { flex:1; overflow:hidden; text-overflow:ellipsis; text-align:left }
 .cmd .groups .meter { position:absolute; bottom:4px; left:7px; right:7px; height:2px }
@@ -143,6 +171,8 @@
 .cmd .brief [data-act=start] { margin-top:9px; background:var(--own); color:#071220; font-weight:650; width:100% }
 .cmd .brief [data-act=start]:hover { color:#071220; background:color-mix(in srgb,var(--own) 80%,white) }
 .cmd .brief kbd { color:#112039; background:#0814211c }
+.cmd .brief .prep { color:var(--text) }
+.commanding:has(.paused:not([hidden])) .banner { margin-top:46px }
 .cmd .cmd-keys { top:50%; transform:translate(-50%,-50%); width:min(390px,94vw); max-height:88%; padding:11px 16px 15px; z-index:6; background:#080f1bf7 }
 .cmd-keys p { color:#aabbda; font-size:12px; line-height:1.7 }
 .cmd-keys .pair { padding:4px 0 }
@@ -174,6 +204,7 @@
   .cmd .btn,.cmd .offer { min-height:40px }
   .cmd .cmd-head { min-height:48px }
   .cmd .budget input { height:30px }
+  .cmd .role { min-height:40px }
   .cmd-view .btn { min-width:30px }
   .cmd .berths i { width:26px; height:26px }
 }
@@ -182,7 +213,7 @@
   /* 横屏手机将简报缩成单行，不挡位于屏幕中心的集结点。 */
   .cmd .brief { display:flex; align-items:center; gap:4px; line-height:1.3; padding:4px 6px; width:max-content; max-width:100% }
   .cmd .brief .pair { order:1 }
-  .cmd .brief .pair strong,.cmd .brief .kbd-only,.cmd .brief .touch-only { display:none }
+  .cmd .brief .prep,.cmd .brief .pair strong,.cmd .brief .kbd-only,.cmd .brief .touch-only { display:none }
   .cmd .brief [data-act=start] { margin:0; width:auto }
   .cmd .brief .btn { min-height:32px }
   .cmd .cmd-state .paused { font-size:11px }
@@ -191,7 +222,6 @@
   .cmd-view .btn { min-height:30px }
   .commanding .controls .btn.cam { max-width:105px; flex-shrink:0 }
   .cmd-view :is([data-view=in],[data-view=out]),.cmd-dock footer { display:none }
-  .cmd .cmd-body { min-height:0 }
 }
 @media (max-width:600px) {
   #hud.commanding { --map:108px; --above:calc(var(--ctl-h,75px) + 14px + env(safe-area-inset-bottom)) }
@@ -207,9 +237,9 @@
   .cmd .cmd-bar .wallet { display:block; color:var(--gold); font-weight:600 }
   .cmd .cmd-dock { top:auto; bottom:calc(var(--above) + 60px); right:6px; left:6px; width:auto; max-height:min(60vh,calc(100% - var(--below) - var(--above) - 66px)); background:#0b1120f7 }
   .cmd-dock.folded { display:none }
-  .cmd .tabs { display:flex; gap:4px; padding:0 10px 8px }
-  .cmd .tabs .btn { flex:1 }
-  .cmd-dock:not([data-page="0"]) [data-page="0"],.cmd-dock:not([data-page="1"]) [data-page="1"],.cmd-dock:not([data-page="2"]) [data-page="2"] { display:none }
+  .cmd-bar .wallet small { display:block; color:var(--gold) }
+  .cmd .cmd-scroll { flex:1 1 auto }
+  .cmd-dock footer { display:none }
   .cmd-view { bottom:calc(var(--above) + 60px); left:calc(14px + var(--map)); width:42px; flex-direction:column }
   .cmd-view .btn { width:100%; min-height:34px }
   .cmd-view :is([data-view=in],[data-view=out]) { display:none }
@@ -219,4 +249,19 @@
   .cmd-bar .btn { min-width:30px; padding:3px 4px }
   .commanding .controls .btn { padding:4px 3px }
   .cmd .cmd-bar:not(.empty) .summary strong { font-size:10px }
+}
+/* 托管开关占掉一段高度：矮屏收紧间距，更矮或更窄时整段一起滚动。 */
+@media (max-height:780px) {
+  .cmd .assign { padding:6px 10px 4px }
+  .cmd .role { padding:4px 6px }
+  .cmd-dock section { padding:8px 11px }
+  .cmd .research:not(:empty) { margin-top:7px }
+  .cmd .offer { padding:5px 7px }
+  .cmd .offer:only-child { min-height:30px }
+  .cmd h4 { margin:6px 0 4px }
+  .cmd .cmd-head { padding:7px 12px; min-height:38px }
+}
+@media (max-height:650px),(max-width:1000px),(pointer:coarse) {
+  .cmd-scroll { overflow:auto; display:block; scrollbar-width:thin; scrollbar-color:#8baad547 transparent; overscroll-behavior:contain; touch-action:pan-y }
+  .cmd .tabs { position:sticky; top:0; z-index:1; padding-top:4px; background:#090e19 }
 }

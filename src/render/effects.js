@@ -6,16 +6,26 @@ import { createSuperweaponFx } from './swfx.js';
 // 特效：把模拟事件变成火花、闪光、冲击波、近防曳光、护盾涟漪；另外每帧按世界状态持续喷出导弹烟迹、受损舰船的烟与火星。纯表现，可以用 Math.random。
 // 粒子种类（k）与画法在 renderer.js 的特效 switch 里一一对应：新种类两边各加一项。
 const MAX = 3200;
+// 电弧（3D 画风）：连锁每一跳晚多少秒亮、命中后舰体上的小电弧留多久、同一目标至少隔多久再留一次
+export const ARC = { hop: 0.05, crawl: 0.5, crawlGap: 0.2 };
 const R = Math.random;
 
 // 两种画风共用事件与时序。fancy() 为模型模式增加体积光、烟尘与受损细节。
-export function createEffects({ fancy = () => true } = {}) {
+export function createEffects({ fancy = () => true, pressure = () => 0 } = {}) {
   const parts = [];
   let clock = 0;   // 特效自己的时钟（随模拟时间走）   // {k, x, y, vx, vy, t, life, size, color, x2, y2}；t < 0 表示延迟出现
   const screen = { a: 0, color: '#ffe8c8', pending: 0, kick: 0 };   // 全屏闪白（渲染器读取）与延迟的镜头震动（主循环读取）
-  const add = (p) => { if (parts.length < MAX) parts.push(p); };
+  // 只限制新生装饰粒子。已有粒子自然消失，跃迁、命中、预警等沿用原上限。
+  const limits = [MAX, 2150, 1250, 680];
+  const add = (p) => {
+    if (parts.length >= MAX) return;
+    if (parts.length >= limits[pressure()] &&
+        (p.k === 'spark' || p.k === 'puff' || p.k === 'chunk' || p.k === 'shard' || p.k === 'murk')) return;
+    parts.push(p);
+  };
 
   const sparks = (x, y, n, speed, life, color, size = 1.6) => {
+    n = Math.min(n, limits[pressure()] - parts.length);
     for (let i = 0; i < n; i++) {
       const a = R() * 6.283, s = speed * (0.3 + R() * 0.9);
       add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: life * (0.5 + R() * 0.8), size, color });
@@ -26,6 +36,7 @@ export function createEffects({ fancy = () => true } = {}) {
   const smoke = (x, y, size, life, color, delay = 0) => add({ k: 'smoke', x, y, vx: (R() - 0.5) * 30, vy: (R() - 0.5) * 30, t: -delay, life, size, color });
   // 碎片：飞得慢、活得久的火星，看起来像崩开的舰壳
   const debris = (x, y, n, speed, life, color) => {
+    n = Math.min(n, limits[pressure()] - parts.length);
     for (let i = 0; i < n; i++) {
       const a = R() * 6.283, s = speed * (0.2 + R() * 0.8);
       add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: life * (0.6 + R() * 0.8), size: 2.2 + R() * 1.8, color });
@@ -34,17 +45,19 @@ export function createEffects({ fancy = () => true } = {}) {
 
   // 朝一个方向喷出的锥形火花：主炮炮口焰
   const cone = (x, y, ang, n, speed, life, color, size = 2) => {
+    n = Math.min(n, limits[pressure()] - parts.length);
     for (let i = 0; i < n; i++) {
       const a = ang + (R() - 0.5) * 0.7, s = speed * (0.4 + R() * 0.9);
       add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: life * (0.5 + R() * 0.8), size, color });
     }
   };
   // 火球：由白热到橙红再到暗红、边胀边暗的一团（renderer 按寿命比例换色）
-  const fireball = (x, y, size, life, delay = 0) => add({ k: 'fireball', x, y, vx: 0, vy: 0, t: -delay, life, size });
+  const fireball = (x, y, size, life, delay = 0, c) => add({ k: 'fireball', x, y, vx: 0, vy: 0, t: -delay, life, size, c });
   // 横向的镜头光斑：大爆炸的一瞬
   const flare = (x, y, size, life, color) => add({ k: 'flare', x, y, vx: 0, vy: 0, t: 0, life, size, color });
   // 烧红的舰壳碎块：翻滚着飞出、逐渐冷却
   const chunks = (x, y, n, speed, size, life) => {
+    n = Math.min(n, limits[pressure()] - parts.length);
     for (let i = 0; i < n; i++) {
       const a = R() * 6.283, s = speed * (0.25 + R() * 0.75);
       add({ k: 'chunk', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: life * (0.6 + R() * 0.7), size: size * (0.5 + R()), rot: R() * 6.283, spin: (R() - 0.5) * 10, color: '#ffb060' });
@@ -53,9 +66,12 @@ export function createEffects({ fancy = () => true } = {}) {
   // Lv6 终极武器：几何 / 模型两套特效（render/swfx.js）；mesh 由主循环按渲染器当前视图设置
   let swfx = null;
   // 一缕烟（导弹尾迹、受损舰船）
-  const puff = (x, y, size, life, color, vx = 0, vy = 0) => add({ k: 'puff', x, y, vx: vx + (R() - 0.5) * 8, vy: vy + (R() - 0.5) * 8, t: 0, life, size, color });
+  const puff = (x, y, size, life, color, vx = 0, vy = 0) => {
+    if (parts.length < limits[pressure()]) add({ k: 'puff', x, y, vx: vx + (R() - 0.5) * 8, vy: vy + (R() - 0.5) * 8, t: 0, life, size, color });
+  };
   // 冰屑 / 碎石：大多顺着方向 ang 喷出（spread 是散开的角度），翻滚着飞远、慢慢变淡
   const shards = (x, y, n, ang, spread, speed, size, life, colors) => {
+    n = Math.min(n, limits[pressure()] - parts.length);
     for (let i = 0; i < n; i++) {
       const a = ang + (R() - 0.5) * spread, s = speed * (0.25 + R() * 0.75);
       add({ k: 'shard', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: life * (0.5 + R() * 0.8), size: size * (0.4 + R() * 0.9), rot: R() * 6.283, spin: (R() - 0.5) * 9, color: colors[i % colors.length] });
@@ -100,6 +116,55 @@ export function createEffects({ fancy = () => true } = {}) {
 
   // 舰船的画面尺寸比模拟半径大，爆炸按画面尺寸算
   const VIS = SHIP_VIS;
+  // 深渊军团（3D 画风）：不是炸开，而是被扯回裂隙——先往里塌、舰体上窜电弧，一拍之后邪火喷出来，
+  // 留下翻滚的黑曜石碎片、久久不散的余烬和一团暗烟。只用邪能的绿与白热，不用橙色火球。
+  const FEL = { hot: '#eaffd8', fire: ['#f4ffe0', '#6fe83a', '#1f6a14'], smoke: '#2f8a1c', shard: ['#4a5a44', '#6a8a5c', '#33402f'], beat: 0.32 };
+  const zap = (x, y, x2, y2, life, color, delay = 0, w = 1) => add({ k: 'zap', x, y, x2, y2, vx: 0, vy: 0, t: -delay, life, size: w, color, seed: R() * 100, reach: 400 });
+  const murk = (x, y, size, life, vx = 0, vy = 0, delay = 0) => add({ k: 'murk', x, y, vx: vx + (R() - 0.5) * 14, vy: vy + (R() - 0.5) * 14, t: -delay, life, size });
+  function abyssDeath(u, col) {
+    const r = u.radius * (u.isStructure ? 1 : VIS), x = u.x, y = u.y, T = FEL.beat;
+    if (u.cls === 'S') {
+      add({ k: 'implode', x, y, vx: 0, vy: 0, t: 0, life: 0.22, size: r * 5 + 20, color: col, w: 2 });
+      flash(x, y, 26 + r * 2, 0.3, col); flash(x, y, 12 + r, 0.2, FEL.hot);
+      sparks(x, y, 6, 150, 0.5, col); debris(x, y, 2, 40, 1.6, FEL.hot);
+      fireball(x, y, r * 2, 0.4, 0, FEL.fire);
+      return 0.3;
+    }
+    const big = u.cls === 'M' ? 0.6 : u.def && u.def.flagship ? 1.6 : u.cls === 'X' || u.isStructure ? 1.3 : 1;
+    // 第一拍：空间往里塌，舰体上窜起电弧
+    add({ k: 'implode', x, y, vx: 0, vy: 0, t: 0, life: T + 0.1, size: r * 6 * big, color: col, w: 5 * big });
+    add({ k: 'implode', x, y, vx: 0, vy: 0, t: -0.08, life: T, size: r * 3.5 * big, color: FEL.hot, w: 2.5 });
+    flash(x, y, r * 2.4, 0.25, FEL.hot);
+    for (let i = 0, n = Math.round(4 + 5 * big); i < n; i++) {
+      const a = R() * 6.283, b = a + 1.6 + R() * 3, r0 = r * (0.2 + R() * 0.5), r1 = r * (0.7 + R() * 0.9);
+      zap(x + Math.cos(a) * r0, y + Math.sin(a) * r0, x + Math.cos(b) * r1, y + Math.sin(b) * r1, 0.14 + R() * 0.16, i % 3 ? col : FEL.hot, R() * T, 1.4);
+    }
+    // 第二拍：邪火喷发
+    add({ k: 'flash', x, y, vx: 0, vy: 0, t: -T, life: 0.4 * big + 0.2, size: r * 5.5 * big, color: col });
+    add({ k: 'flash', x, y, vx: 0, vy: 0, t: -T, life: 0.3, size: r * 2.6 * big, color: FEL.hot });
+    ring(x, y, r * 5.5 * big, 0.9 * big, col, 4, T); ring(x, y, r * 3 * big, 0.5 * big, FEL.hot, 2.5, T);
+    fireball(x, y, r * 2.4 * big, 0.7 * big, T, FEL.fire);
+    for (let i = 0; i < 3 + 2 * big; i++) fireball(x + (R() - 0.5) * r * 1.6, y + (R() - 0.5) * r * 1.6, r * (1.2 + R()) * big, 0.6 * big, T + R() * 0.3, FEL.fire);
+    for (let i = 0, n = Math.round(22 * big); i < n; i++) {
+      const a = R() * 6.283, sp = 280 * (0.3 + R() * 0.9);
+      add({ k: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -T, life: 0.5 + R() * 0.9, size: 2.2, color: i % 4 ? col : FEL.hot });
+    }
+    // 黑曜石碎片：翻滚着飞远；余烬：飘得慢、亮得久
+    for (let i = 0, n = Math.round(9 * big); i < n; i++) {
+      const a = R() * 6.283, sp = 150 * (0.25 + R() * 0.75);
+      add({ k: 'shard', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -T, life: 1.6 + R() * 1.6, size: r * 0.2 * (0.5 + R()), rot: R() * 6.283, spin: (R() - 0.5) * 8, color: FEL.shard[i % 3] });
+    }
+    for (let i = 0, n = Math.round(14 * big); i < n; i++) {
+      const a = R() * 6.283, sp = 55 * (0.2 + R());
+      add({ k: 'spark', x: x + (R() - 0.5) * r, y: y + (R() - 0.5) * r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: -T - R() * 0.4, life: 2 + R() * 2, size: 1.6 + R() * 1.2, color: i % 3 ? col : FEL.hot });
+    }
+    smoke(x, y, r * 4 * big, 2.6 * big, FEL.smoke, T); smoke(x, y, r * 2.6 * big, 2 * big, col, T + 0.15);
+    for (let i = 0; i < 3; i++) murk(x + (R() - 0.5) * r, y + (R() - 0.5) * r, r * (1.6 + R()) * big, 2.4 + R() * 1.2, 0, 0, T);
+    // 残留的裂痕：一两道迟迟不灭的电弧
+    for (let i = 0; i < 2; i++) { const a = R() * 6.283; zap(x - Math.cos(a) * r * 1.2, y - Math.sin(a) * r * 1.2, x + Math.cos(a) * r * 1.2, y + Math.sin(a) * r * 1.2, 0.35, i ? col : FEL.hot, T + 0.3 + R() * 0.5, 1.2); }
+    if (big > 1) add({ k: 'flare', x, y, vx: 0, vy: 0, t: -T, life: 0.3 * big, size: r * 11 * big, color: col });
+    return 5 * big;
+  }
   function explode(u, color) {
     const r = u.radius * (u.isStructure ? 1 : VIS), x = u.x, y = u.y;
     if (u.isHome) return homeDown(u, color);
@@ -287,6 +352,37 @@ export function createEffects({ fancy = () => true } = {}) {
       const sz = Math.max(1.5, p.w.size) * TRAIL.size;
       puff(p.x - p.vx * 0.02, p.y - p.vy * 0.02, sz, TRAIL.life * (p.w.super ? 2 : 1), p.w.super ? world.factions[p.f].color : '#a6aec0');
     }
+    // 电弧：给连锁的每一跳编号（renderer 据此逐跳延迟亮起）；命中的舰体上留半秒爬行的小电弧，溅几点火花
+    let hop = 0;
+    for (const b of world.beams) {
+      if (!b.arc) continue;
+      hop = b.u ? 0 : hop + 1;
+      if (b.seen) continue;
+      b.seen = true; b.hop = hop;
+      const t = b.t, c = world.factions[b.f].color;
+      if (!t.alive) continue;
+      const a = R() * 6.283, sp = 110;
+      for (let i = 0; i < 2; i++) add({ k: 'spark', x: t.x, y: t.y, vx: Math.cos(a + i * 2.4) * sp, vy: Math.sin(a + i * 2.4) * sp, t: -hop * ARC.hop, life: 0.25 + R() * 0.25, size: 1.6, color: i ? c : FEL.hot });
+      if (clock - (t.crawlAt ?? -9) < ARC.crawlGap) continue;
+      t.crawlAt = clock;
+      add({ k: 'crawl', u: t, x: t.x, y: t.y, vx: 0, vy: 0, t: -hop * ARC.hop, life: ARC.crawl, size: t.radius * (t.isStructure ? 1 : VIS), color: c, seed: R() * 100 });
+    }
+    // 邪火尾迹：深渊舰船航行时身后拖一串余烬，大舰再带一缕暗烟
+    for (const u of world.units) {
+      if (!u.alive || u.building || u.isStructure || !world.factions[u.f].invader) continue;
+      const sp = Math.hypot(u.vx, u.vy), thrust = sp / (u.def.speed || 1);
+      if (thrust < 0.25) continue;
+      const small = u.cls === 'S';
+      if (small && parts.length > MAX * 0.6) continue;
+      const c = world.factions[u.f].color, bx = u.x - (u.vx / sp) * u.radius * VIS * 0.9, by = u.y - (u.vy / sp) * u.radius * VIS * 0.9, w = u.radius * VIS * 0.5;
+      if (R() < (small ? 4 : 7 + u.radius * 0.2) * thrust * dt) {
+        add({ k: 'spark', x: bx + (R() - 0.5) * w, y: by + (R() - 0.5) * w, vx: -u.vx * 0.25 + (R() - 0.5) * 30, vy: -u.vy * 0.25 + (R() - 0.5) * 30, t: 0, life: 0.5 + R() * 0.8, size: 1.3 + R() * 1.3, color: R() < 0.3 ? FEL.hot : c });
+      }
+      if (!small && R() < (1.2 + u.radius * 0.03) * thrust * dt) {
+        puff(bx, by, u.radius * 0.7, 1.5, FEL.smoke, -u.vx * 0.1, -u.vy * 0.1);
+        if (u.cls !== 'M') murk(bx, by, u.radius * (0.7 + R() * 0.5), 2 + R(), -u.vx * 0.08, -u.vy * 0.08);
+      }
+    }
     for (const u of world.units) {
       if (!u.alive || u.isHome || u.cls === 'S' || u.building) continue;
       const k = u.hp / u.maxHp;
@@ -361,7 +457,7 @@ export function createEffects({ fancy = () => true } = {}) {
             if (e.sup) jolt(e.k === 'beam' ? e.tx : e.x, e.k === 'beam' ? e.ty : e.y, SUPER_FIRE[e.k](e, col));
             else {
               // 炮口焰：大口径带一小撮朝前的火花
-              flash(e.x, e.y, e.big ? 40 : 22, 0.14, '#fff0d0'); flash(e.x, e.y, e.big ? 30 : 16, 0.2, col);
+              flash(e.x, e.y, e.big ? 40 : 22, 0.14, world.factions[e.f]?.invader ? FEL.hot : '#fff0d0'); flash(e.x, e.y, e.big ? 30 : 16, 0.2, col);
               if (e.k !== 'beam' && e.ang !== undefined) cone(e.x, e.y, e.ang, e.big ? 6 : 3, 260, 0.25, '#ffe2a8', 1.6);
             }
             break;
@@ -370,7 +466,7 @@ export function createEffects({ fancy = () => true } = {}) {
               const u=e.u,F=world.factions[u.f];
               add({k:'ruin',x:u.x,y:u.y,t:0,life:4.05,size:u.radius,angle:u.rot,level:F.tech.level,f:u.f,color:F.color,reach:u.radius*5});
             }
-            jolt(e.u.x, e.u.y, explode(e.u, world.factions[e.u.f].color));
+            { const F = world.factions[e.u.f]; jolt(e.u.x, e.u.y, F.invader && fancy() ? abyssDeath(e.u, F.color) : explode(e.u, F.color)); }
             if (e.u.isHome && !near(e.u.x, e.u.y)) screen.pending = 0;   // 镜头不在那边就不闪屏
             break;
           }
@@ -400,7 +496,18 @@ export function createEffects({ fancy = () => true } = {}) {
             break;
           }
           case 'invStructure': ring(e.u.x, e.u.y, e.u.radius * 3, 1.4, col, 4); flash(e.u.x, e.u.y, e.u.radius * 2.4, 0.8, col); break;
+          case 'well': {
+            // 引力井张开：空间往落点塌一下（3D 画风；黑洞与奇点另有自己的演出）
+            const g = e.well;
+            if (g.kind !== 'well' || g.collapse || !fancy()) break;
+            const c = world.factions[g.f].color;
+            add({ k: 'implode', x: g.x, y: g.y, vx: 0, vy: 0, t: 0, life: 0.35, size: g.r * 1.15, color: c, w: 4 });
+            flash(g.x, g.y, g.r * 0.6, 0.35, c); flash(g.x, g.y, g.r * 0.22, 0.25, '#eaffd8');
+            sparks(g.x, g.y, 10, 260, 0.5, c, 2);
+            break;
+          }
           case 'wellEnd':
+            if (e.well.kind === 'well' && !e.well.collapse && fancy()) { const g = e.well; flash(g.x, g.y, g.r * 0.35, 0.4, world.factions[g.f].color); ring(g.x, g.y, g.r * 0.55, 0.5, '#eaffd8', 2); }
             if (e.well.kind === 'hole') { const g = e.well; ring(g.x, g.y, g.horizon * 5, 1.6, '#eaffd8', 5); flash(g.x, g.y, g.horizon * 3, 0.9, world.factions[g.f].color); }
             break;
           case 'swallow': flash(e.x, e.y, e.u.radius * 4, 0.4, world.factions[e.well.f].color); add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.5, size: e.u.radius * 6, color: '#eaffd8', w: 2 }); break;
@@ -493,10 +600,12 @@ export function createEffects({ fancy = () => true } = {}) {
     },
     // world 可省：给了就按世界状态持续喷出导弹烟迹与受损舰船的烟、火星
     update(dt, world) {
+      if (!dt) return;
       clock += dt;
       if (world && dt > 0) emit(world, dt);
       if (screen.pending > 0) { screen.pending -= dt; if (screen.pending <= 0) { screen.a = 0.75; screen.kick = 28; } }
       else screen.a *= Math.exp(-dt * 2.2);
+      const debrisKeep = Math.exp(-.74 * dt), sparkKeep = Math.exp(-1.82 * dt);
       let k = 0;
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
@@ -504,7 +613,8 @@ export function createEffects({ fancy = () => true } = {}) {
         if (p.t >= p.life) continue;
         if (p.t > 0 && (p.vx || p.vy)) {
           const drag = p.k==='chunk' || p.k==='shard' ? .74 : 1.82;
-          const keep = Math.exp(-drag*Math.min(p.t,dt)), distance=(1-keep)/drag;
+          const keep = p.t < dt ? Math.exp(-drag*p.t) : drag === .74 ? debrisKeep : sparkKeep;
+          const distance = (1-keep)/drag;
           p.x += p.vx*distance; p.y += p.vy*distance; p.vx *= keep; p.vy *= keep;
         }
         if (p.spin) p.rot += p.spin * Math.max(0, Math.min(dt,p.t));

@@ -33,6 +33,7 @@ export function drawRiftBase(ctx, world, px, time, meshOn, part) {
   if (!W) return;
   for (const g of W) {
     if (g.collapse) { miniHoleBase(ctx, g, world.time); continue; }
+    if (g.kind === 'well') { if (meshOn) wellBase(ctx, g, world.time, time, px, part); continue; }
     if (g.kind !== 'hole') continue;
     const k = holeK(g, world.time), h = g.horizon * (0.3 + 0.7 * k);
     // 外圈压暗：越近越黑
@@ -172,6 +173,7 @@ function hole(ctx, glow, g, t, time, px, col, meshOn) {
 function well(ctx, glow, g, t, time, px, col, meshOn) {
   const life = g.until - g.born, age = t - g.born, k = Math.min(1, age / 0.3, (g.until - t) / 0.5);
   if (k <= 0) return;
+  if (meshOn) return wellMesh(ctx, glow, g, k, time, px, col);
   const r = g.r, spin = time * 3;
   ctx.globalAlpha = 0.08 * k;
   ctx.drawImage(glow(col), g.x - r, g.y - r, r * 2, r * 2);
@@ -199,6 +201,84 @@ function well(ctx, glow, g, t, time, px, col, meshOn) {
   const c = r * (g.collapse ? 0.05 + 0.07 * (age / life) : 0.05);
   ctx.globalAlpha = 0.9 * k;
   ctx.drawImage(glow(g.collapse ? '#eaffd8' : col), g.x - c * 2, g.y - c * 2, c * 4, c * 4);
+}
+
+// 模型画面的引力井：不用线框，改成一口往下陷的「井」——
+// 普通层把这片空间压暗、中心一粒黑核，卷进来的黑曜石碎片越转越快；
+// 发光层是成团的光：三条旋臂上的吸积光点拖着尾巴往里落，细丝被扯向中心，核心一圈白热的光子环，不时有邪能电弧从核心窜出来。
+const WELL_HOT = '#eaffd8';
+const wellK = (g, t) => Math.min(1, (t - g.born) / 0.3, (g.until - t) / 0.5);
+const frac = (x) => x - Math.floor(x);
+function wellBase(ctx, g, t, time, px, part) {
+  const k = wellK(g, t), r = g.r;
+  if (k <= 0) return;
+  ctx.fillStyle = '#020305';
+  for (const [rr, a] of [[0.95, 0.1], [0.62, 0.16], [0.34, 0.3], [0.16, 0.5]]) {
+    ctx.globalAlpha = a * k;
+    ctx.beginPath(); ctx.arc(g.x, g.y, r * rr, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = k;
+  ctx.fillStyle = '#000000';
+  ctx.beginPath(); ctx.arc(g.x, g.y, r * 0.07, 0, TAU); ctx.fill();
+  ctx.globalAlpha = 1;
+  if (!part || r < 40 * px) return;
+  for (let i = 0; i < 9; i++) {
+    const ph = (i * 0.618 + time * 0.14) % 1, rr = r * (0.12 + 0.78 * (1 - ph) ** 1.5), a = i * 2.39996 + time * 0.8 + ph * 4.5;
+    part(rock, g.x + Math.cos(a) * rr, g.y + Math.sin(a) * rr, (4 + (i % 3) * 3) * (1 - 0.6 * ph) * k, a * 2.3);
+  }
+}
+function wellMesh(ctx, glow, g, k, time, px, col) {
+  const r = g.r, x0 = g.x, y0 = g.y, small = r < 60 * px, pulse = 0.85 + 0.15 * Math.sin(time * 5 + g.id);
+  const cg = glow(col), hg = glow(WELL_HOT);
+  // 体积光：整片淡淡的外晕，中心一团更浓的
+  ctx.globalAlpha = 0.1 * k;
+  ctx.drawImage(cg, x0 - r, y0 - r, r * 2, r * 2);
+  ctx.globalAlpha = 0.24 * k * pulse;
+  ctx.drawImage(cg, x0 - r * 0.45, y0 - r * 0.45, r * 0.9, r * 0.9);
+  // 吸积流：三条旋臂上的光点，越往里越快、越小、越亮，各拖一个更淡的尾巴
+  const arms = 4, per = small ? 5 : 18;
+  for (let j = 0; j < arms; j++) for (let i = 0; i < per; i++) {
+    const ph = (i / per + time * 0.22 + j * 0.13) % 1;
+    for (let tail = 0; tail < 2; tail++) {
+      const p = Math.max(0, ph - tail * 0.03), rr = r * (0.09 + 0.86 * (1 - p) ** 1.6), a = (j / arms) * TAU + p * 3.1 + time * 0.9;
+      const sz = Math.max(r * (0.04 + 0.085 * (1 - p)) * (1 + tail * 0.4), 2 * px);
+      ctx.globalAlpha = (0.3 + 0.65 * p) * Math.min(1, p * 6) * k * (tail ? 0.45 : 1);
+      ctx.drawImage(!tail && i % 4 === 0 ? hg : cg, x0 + Math.cos(a) * rr - sz, y0 + Math.sin(a) * rr - sz, sz * 2, sz * 2);
+    }
+  }
+  ctx.strokeStyle = col;
+  // 边缘：一圈柔和的宽边，两段亮弧绕着转
+  ctx.globalAlpha = 0.06 * k; ctx.lineWidth = r * 0.09;
+  ctx.beginPath(); ctx.arc(x0, y0, r * 0.96, 0, TAU); ctx.stroke();
+  ctx.globalAlpha = 0.16 * k; ctx.lineWidth = Math.max(1.2 * px, r * 0.008);
+  ctx.beginPath(); ctx.arc(x0, y0, r, 0, TAU); ctx.stroke();
+  for (const o of [0, Math.PI]) {
+    const a = time * 0.7 + o;
+    ctx.globalAlpha = 0.22 * k; ctx.lineWidth = r * 0.05;
+    ctx.beginPath(); ctx.arc(x0, y0, r * 0.985, a, a + 0.6); ctx.stroke();
+    ctx.globalAlpha = 0.6 * k; ctx.lineWidth = Math.max(2 * px, r * 0.012);
+    ctx.beginPath(); ctx.arc(x0, y0, r, a + 0.1, a + 0.5); ctx.stroke();
+  }
+  // 核心：贴着黑核的光子环，一团白热
+  const c = r * 0.075;
+  ctx.strokeStyle = WELL_HOT; ctx.globalAlpha = 0.8 * k; ctx.lineWidth = Math.max(px, c * 0.22);
+  ctx.beginPath(); ctx.arc(x0, y0, c * 1.25, 0, TAU); ctx.stroke();
+  ctx.globalAlpha = 0.5 * k * pulse;
+  ctx.drawImage(hg, x0 - c * 3, y0 - c * 3, c * 6, c * 6);
+  if (small) return;
+  // 邪能电弧：从核心窜向边缘，一闪即逝
+  ctx.lineJoin = 'round';
+  {
+    const seed = Math.floor(time * 12) + g.id * 7, h = frac(Math.sin(seed * 12.9898) * 43758.5453);
+    if (h > 0.45) {
+      const a = h * 19, len = r * (0.3 + 0.25 * frac(h * 7.3)), cx = Math.cos(a), cy = Math.sin(a);
+      jagged(ctx, x0 + cx * c * 1.3, y0 + cy * c * 1.3, x0 + cx * len, y0 + cy * len, 9, r * 0.05, seed);
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.25 * k; ctx.lineWidth = Math.max(5 * px, r * 0.035); ctx.stroke();
+      ctx.globalAlpha = 0.8 * k; ctx.lineWidth = Math.max(1.6 * px, r * 0.011); ctx.stroke();
+      ctx.strokeStyle = WELL_HOT; ctx.lineWidth = Math.max(0.8 * px, r * 0.004); ctx.stroke();
+    }
+  }
+  ctx.lineJoin = 'miter';
 }
 
 // 奇点（带 collapse 的引力场）：画成一个小黑洞，和舰载引力井的漩涡区分开。

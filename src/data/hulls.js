@@ -1,4 +1,5 @@
 // 舰体注册表。
+// strafe / reverse 可分别覆盖 balance.motion.byTier 中的侧推 / 倒推系数。
 // tier：档位（small / medium / large / capital / flagship，见 data/tiers.js）；战斗体型 cls 与 flagship 由档位推出（data/index.js），不在这里写。
 // hangar：{ hull, cap, interval, alt } 持续放出舰载机；alt：{ hull, chance } 每次放飞有 chance 的概率换成另一种（机库越大概率越高）；spill：{ hull, count } 在战斗中被击毁时一次放出的舰载机。
 // behavior：机动风格，对应 sim/ai/brains/default/ship.js 的 BEHAVIORS 表。

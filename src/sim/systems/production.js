@@ -1,4 +1,5 @@
 // 生产：船台上的舰体按进度成形，完工下线并加入预备队；舰载机库按间隔补充艇群。
+import { aiStrategy } from '../control.js';
 import { UNIT_DEFS } from '../../data/index.js';
 import { createUnit, joinSquad, localToWorld } from '../entities.js';
 
@@ -50,7 +51,7 @@ export function production(world) {
         if (s.progress < 1) continue;
         localToWorld(u, s.ox, s.oy, P);
         const ship = createUnit(world, s.hull, u.f, P.x, P.y, u.rot);
-        const front = u.def.nodeStructure && world.player !== F ? frontSquad(world, F, P.x, P.y) : null;
+        const front = u.def.nodeStructure && aiStrategy(F) ? frontSquad(world, F, P.x, P.y) : null;
         joinSquad(ship, front || F.reserve);
         F.stats.built++;
         F.stats.valueBuilt += ship.value;

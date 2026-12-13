@@ -1,4 +1,6 @@
 // 模拟层门面：createWorld 建局，step 推进一步。不依赖 DOM，可在 Node 里无画面运行。
+import { lockWorldConfig } from './lock-config.js';
+import { basicEndgame } from './basic-endgames.js';
 import { BALANCE, TIERS, FACTIONS, SPARE_COLORS, DUPLICATE_MARKS, MAPS, NODE_TYPES, REINFORCEMENTS, ENDLESS_REINFORCEMENTS, ENDGAMES } from '../data/index.js';
 import { createRng } from './rng.js';
 import { Grid } from './spatial.js';
@@ -13,7 +15,7 @@ import { projectiles } from './systems/projectiles.js';
 import { production } from './systems/production.js';
 import { nodes } from './systems/nodes.js';
 import { orbits } from './systems/orbits.js';
-import { research } from './systems/research.js';
+import { prepareResearch, research } from './systems/research.js';
 import { reinforce } from './systems/reinforce.js';
 import { platforms } from './systems/platforms.js';
 import { exile } from './systems/exile.js';
@@ -24,7 +26,7 @@ import { meteors } from './systems/meteors.js';
 import { initAsteroids } from './systems/asteroids.js';
 import { ENDGAME_SYSTEMS } from './systems/endgames.js';
 import { setupSuperweapons, superweapons } from './systems/superweapon.js';
-import { setupPlayer } from './player.js';
+import { setupPlayer, syncControl } from './player.js';
 import { updateSieges } from './systems/threat.js';
 import { initBrainState, strategic, squads, ships, resolveBrains } from './ai/index.js';
 import { cos, sin } from './math.js';
@@ -145,9 +147,13 @@ export function createWorld({ seed = 1, factions = ['helios', 'veil'], map = 'ri
   if (asked && !endgameFits(asked, world.sides)) world.endgameNote = { wanted: asked, minSides: ENDGAMES[asked].minSides };
   const eid = endless ? 'classic' : asked && endgameFits(asked, world.sides) ? asked : drawEndgame(seed, world.sides);
   world.endgame = { id: eid, def: ENDGAMES[eid], sys: ENDGAME_SYSTEMS[eid] || null };
+  if (!world.endless && brains.every(b => b.id === 'basic')) basicEndgame(world);
   setupSuperweapons(world);
+  // 开局暂停也能看到同一批待筹款项目，首步前不扣款。
+  for (const F of world.factions) prepareResearch(F);
   if (!ai?.includes('challenge')) setupPlayer(world, player);
   world.endgame.sys?.setup?.(world, { brain: resolveBrains(null, 1)[0] });
+  lockWorldConfig(world);
   for (const F of world.factions) {
     F.siege = { active: false, since: null, by: -1 };
     F.hurtBy = -1;
@@ -230,6 +236,9 @@ export function step(world) {
   superweapons(world);
   world.endgame.sys?.step(world);
   victory(world);
+  // 最后一支手动分队阵亡时，也交还其余权限。
+  if (world.player?.assist.strategy && world.player.assist.economy &&
+      world.player.brain === world.commandBrain) syncControl(world);
 
   if (world.tick % world.cfg.stats.sampleEvery === 0 && !world.over) {
     world.timeline.push({ t: world.time, s: world.factions.map((F) => (F.alive ? Math.round(F.strength) : 0)) });
