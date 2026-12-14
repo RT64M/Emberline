@@ -1,3 +1,4 @@
+import { MAT } from './gl/materials.js';
 // 持续性的画面特效：引擎尾焰、护盾泡、导弹尾焰、受损起火。都画在发光层（加法混合）里，按 Canvas 2D 接口调用，两种绘图后端通用。
 // 一次性的粒子（爆炸、火花、烟、护盾涟漪）在 effects.js 产生、renderer.js 的特效 switch 里画。
 // glow(color) 由 renderer 提供：一张该颜色的径向渐变光团（WebGL 后端直接在着色器里算）。
@@ -22,7 +23,7 @@ export const BUILD = {
 };
 const SHIELD = { color: '#9fe8ff', edge: '#e0faff', base: 0.025, full: 0.03, hit: 0.24, hitTime: 1.0, rim: 0.05, rimFull: 0.1, rimHit: 0.55 };
 
-export function createVfx(ctx, glow) {
+export function createVfx(ctx, glow, rich = () => false) {
   const TAU = Math.PI * 2;
   // 一道羽状光焰：从 (x, y) 朝 ang 方向拖出长 L、半宽 W；外焰 + 内焰两层拉长的光团
   function plume(x, y, ang, L, W, tint, core, alpha) {
@@ -49,6 +50,11 @@ export function createVfx(ctx, glow) {
         const fl = 1 + F.flicker * noise(t + u.id * 0.37 + i * 1.9, F.pulse);
         const x = ix + (ex * c - ey * s) * r, y = iy + (ex * s + ey * c) * r;
         plume(x, y, back, n * F.len * k * fl, n * F.width * (0.75 + 0.25 * k), tint, F.core, 0.55 + 0.4 * k);
+        if(rich() && thrust>.08) {
+          const len=n*F.len*k*fl*1.95;
+          ctx.material(MAT.FLOW,x-c*len*.37,y-s*len*.37,len*.52,n*F.width*1.37,u.rot,tint,.73*k,t*16,
+            style==='veil'?1:style==='lumen'?2:style==='ash'?3:style==='abyss'?4:0);
+        }
         if(n>3 && thrust>.18){
           const len=n*F.len*k*fl;
           for(let j=1;j<=3;j++){
@@ -67,6 +73,7 @@ export function createVfx(ctx, glow) {
     shield(u, ix, iy, R, px, now) {
       const frac = Math.max(0, Math.min(1, u.shield / u.maxShield));
       const hit = Math.max(0, 1 - (now - u.lastHit) / SHIELD.hitTime);
+      if(rich() && R>7*px)ctx.material(MAT.SHELL,ix,iy,R,R,0,SHIELD.color,.43*frac+.46*hit);
       const a = SHIELD.base * frac + SHIELD.full * frac * frac + SHIELD.hit * hit;
       ctx.globalAlpha = a * 0.6;
       ctx.drawImage(glow(SHIELD.color), ix - R * 1.05, iy - R * 1.05, R * 2.1, R * 2.1);

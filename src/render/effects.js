@@ -84,14 +84,14 @@ export function createEffects({ fancy = () => true, pressure = () => 0 } = {}) {
   // 旗舰主武器的开火特效，按弹道种类登记；返回想要的震动强度
   const SUPER_FIRE = {
     shell(e, col) {
-      flash(e.x, e.y, 170, 0.32, '#fff4d8'); flash(e.x, e.y, 110, 0.5, col);
+      flash(e.x, e.y, 170, 0.32, '#fff4d8'); add({k:'flash', launchFaction:e.f, x:e.x, y:e.y, size:110, life:.5, t:0, color:col});
       ring(e.x, e.y, 150, 0.5, col, 4); ring(e.x, e.y, 80, 0.3, '#ffffff', 2);
       cone(e.x, e.y, e.ang, 26, 520, 0.7, '#ffe2a8', 2.4); cone(e.x, e.y, e.ang + Math.PI, 8, 160, 0.5, col);
       return 1.6;
     },
     beam(e, col) {
       // 模拟里的光束只留一瞬；这里另画一道会收束、会余晖的主束
-      add({ k: 'sbeam', x: e.x, y: e.y, x2: e.tx, y2: e.ty, vx: 0, vy: 0, t: 0, life: 0.85, size: e.width, color: col });
+      add({ k: 'sbeam', wid: e.w, reach: Math.hypot(e.tx-e.x,e.ty-e.y)+300, x: e.x, y: e.y, x2: e.tx, y2: e.ty, vx: 0, vy: 0, t: 0, life: 0.85, size: e.width, color: col });
       flash(e.x, e.y, 130, 0.45, col); ring(e.x, e.y, 90, 0.4, '#ffffff', 2);
       flash(e.tx, e.ty, 190, 0.55, '#ffffff'); flash(e.tx, e.ty, 150, 0.8, col);
       ring(e.tx, e.ty, 170, 0.6, col, 4); ring(e.tx, e.ty, 90, 0.4, '#ffffff', 2);
@@ -100,14 +100,14 @@ export function createEffects({ fancy = () => true, pressure = () => 0 } = {}) {
       return 2.2;
     },
     missile(e, col) {
-      flash(e.x, e.y, 120, 0.4, '#ffd9b0'); ring(e.x, e.y, 110, 0.55, col, 3);
+      add({k:'flash', launchFaction:e.f, x:e.x, y:e.y, size:120, life:.4, t:0, color:'#ffd9b0'}); ring(e.x, e.y, 110, 0.55, col, 3);
       cone(e.x, e.y, e.ang + Math.PI, 22, 260, 0.9, '#ffb070', 2.2);
       return 0.8;
     },
   };
   function superImpact(e, col) {
     const b = Math.max(e.blast, 80);
-    flash(e.x, e.y, b * 3.2, 0.7, '#fff6e0'); flash(e.x, e.y, b * 2.2, 1.1, col);
+    add({k:'flash', blastLight:true, x:e.x, y:e.y, size:b*3.2, life:.7, t:0, color:'#fff6e0'}); add({k:'flash', impactFaction:e.f, x:e.x, y:e.y, size:b*2.2, life:1.1, t:0, color:col});
     ring(e.x, e.y, b * 2.4, 0.9, col, 5); ring(e.x, e.y, b * 1.5, 0.6, '#ffffff', 3); ring(e.x, e.y, b * 3.4, 1.3, col, 1.5);
     sparks(e.x, e.y, 46, 380, 1.1, '#ffc880', 2.4); sparks(e.x, e.y, 22, 170, 1.7, col, 2.8);
     pops(e.x, e.y, 7, b * 1.6, b * 0.9, 0.5, '#ffd9a0');
@@ -513,7 +513,8 @@ export function createEffects({ fancy = () => true, pressure = () => 0 } = {}) {
           case 'swallow': flash(e.x, e.y, e.u.radius * 4, 0.4, world.factions[e.well.f].color); add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.5, size: e.u.radius * 6, color: '#eaffd8', w: 2 }); break;
           case 'collapse':
             add({ k: 'implode', x: e.x, y: e.y, vx: 0, vy: 0, t: 0, life: 0.35, size: e.r * 1.4, color: col, w: 6 });
-            flash(e.x, e.y, e.r * 1.6, 0.7, col); flash(e.x, e.y, e.r * 0.7, 0.4, '#ffffff');
+            add({k:'flash', rupture:true, x:e.x, y:e.y, size:e.r*1.6, life:.7, t:0, color:col});
+            flash(e.x, e.y, e.r * 0.7, 0.4, '#ffffff');
             ring(e.x, e.y, e.r * 1.3, 0.8, col, 5, 0.3); sparks(e.x, e.y, 30, 420, 0.9, col, 2.4);
             jolt(e.x, e.y, 2.5);
             break;

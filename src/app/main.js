@@ -70,7 +70,11 @@ const app = {
   toggleMusic() { this.musicOn = audio.toggleMusic(); },
   get meshOn() { return renderer.meshOn; },
   canMesh: renderer.canMesh,
-  toggleMesh() { renderer.setMesh(!renderer.meshOn); },
+  toggleMesh() {
+    renderer.setMesh(!renderer.meshOn);
+    budget.sample(0, 0, true, renderer.meshOn);
+    applyQuality();
+  },
   watch() {
     const w = this.world;
     if (!this.orders || w.over || (!fullyDelegated(w) && !delegateAll(w))) return;
@@ -204,7 +208,7 @@ function frame(now) {
     hud.showEnd();
   }
   const previous = budget.level;
-  budget.sample(interval, performance.now() - started, document.hidden);
+  budget.sample(interval, performance.now() - started, document.hidden, renderer.meshOn);
   if (budget.level !== previous) applyQuality();
   requestAnimationFrame(frame);
 }

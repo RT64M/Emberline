@@ -1,3 +1,4 @@
+import { MAT } from './gl/materials.js';
 // 流星雨的画法：预告时的雨带、陨石的灼热尾迹。陨石本体（小石块）由 renderer 画在普通层，和小行星同一套造型。只读 world.shower / world.meteors。
 // 配色是烧红的岩石：橙黄的头、橙红渐暗的尾，和彗星的冷色调、各势力的主色都分得开。
 export const METEOR = {
@@ -53,7 +54,7 @@ export function drawShowerLane(ctx, s, now, px, time) {
 }
 
 // 陨石的尾迹（加法混合层）。fancy：3D 画风是一道由宽到细的灼热光带加一团亮头；几何画风只描一道细线
-export function drawMeteorTrails(ctx, glow, meteors, alpha, box, px, fancy) {
+export function drawMeteorTrails(ctx, glow, meteors, alpha, box, px, fancy, rich=false) {
   const [x0, y0, x1, y1] = box;
   for (const m of meteors) {
     const x = m.px + (m.x - m.px) * alpha, y = m.py + (m.y - m.py) * alpha;
@@ -61,6 +62,10 @@ export function drawMeteorTrails(ctx, glow, meteors, alpha, box, px, fancy) {
     const tx = x - m.vx * METEOR.trail, ty = y - m.vy * METEOR.trail;
     const dx=x-tx,dy=y-ty,inv=1/(Math.hypot(dx,dy)||1);
     const w=Math.max(m.r,2*px),nx=-dy*inv*w,ny=dx*inv*w;
+    if(rich){
+      ctx.material(MAT.FLOW,x-dx*.81,y-dy*.81,1.02/inv,w*2.1,Math.atan2(dy,dx),METEOR.tail,.85,m.seed%6,3);
+      ctx.material(MAT.FLARE,x,y,w*4,w*3,0,METEOR.head,.68);
+    }
     if(fancy){
       // 扇形热流，冷端侧向剥离的碎屑。
       ctx.fillStyle=METEOR.tail;ctx.globalAlpha=.38;

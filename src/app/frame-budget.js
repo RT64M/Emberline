@@ -6,8 +6,10 @@ export function createFrameBudget(mode) {
   const fixed = mode === 'full' || mode === 'lite';
   return {
     get level() { return level; },
-    sample(interval, cpu, hidden) {
+    sample(interval, cpu, hidden, model = false) {
       if (fixed) return;
+      // 模型模式优先保留材质、原分辨率和细节。切回几何时重新测量。
+      if (model) { level = debt = stable = cooldown = 0; return; }
       if (hidden || interval <= 0 || interval > 250) {
         debt = stable = 0;
         return;

@@ -1,3 +1,4 @@
+import { MATERIALS } from './materials.js';
 // 通用图元在 WebGL1 / 2 共用一条路径。支持 VAO 时逐面模型另用紧凑顶点流，深度值保留原遮挡顺序。
 // 混合只用一种 GL 状态（预乘 alpha 的 over：src + dst·(1 − srcA)）：加法混合（Canvas 的 lighter）的图元在着色器里把输出 alpha 置 0，
 // 就成了 src + dst，与 lighter 完全相同。两种混合交替出现也不必打断批次。
@@ -25,7 +26,7 @@ void main() {
 //   6 贴图圆盘     loc ∈ [-1, 1]²，p = (像素半径, 图集里这一格的 u, v, 边长)（边缘按覆盖率抗锯齿）
 //   7 文字         loc = 纹理坐标，取文字图集（常驻第 1 号纹理单元，与其它贴图互不打断批次）
 // 模式号再加 8 表示加法混合。
-const FS = `
+const FS = (detail) => `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -33,6 +34,7 @@ precision mediump float;
 #endif
 uniform sampler2D u_tex; uniform sampler2D u_atlas;
 varying vec2 v_loc; varying vec4 v_p; varying vec4 v_q; varying vec4 v_col; varying float v_mode;
+${detail ? MATERIALS : ""}
 float cover(float t, float lo, float hi) { return clamp(min(t + 0.5, hi) - max(t - 0.5, lo), 0.0, 1.0); }
 float dashAt(float s) {
   if (v_q.x <= 0.0) return 1.0;
@@ -41,6 +43,15 @@ float dashAt(float s) {
   return min(1.0, cover(ph, 0.0, v_q.x) + cover(ph, per, per + v_q.x));
 }
 void main() {
+  #ifdef MODEL_LIGHT
+  if(v_mode>15.5){
+    vec4 frag=surface();
+    float opacity=sat(frag.a*v_col.a);
+    if(opacity<.002) discard;
+    gl_FragColor=vec4(frag.rgb*opacity,v_mode>23.5?0.:opacity);
+    return;
+  }
+  #endif
   float m = v_mode, add = 0.0;
   if (m > 7.5) { add = 1.0; m -= 8.0; }
   vec4 c = vec4(v_col.rgb * v_col.a, v_col.a);
@@ -92,7 +103,7 @@ const MESH_FS = `
 varying mediump vec4 v_col;
 void main(){ gl_FragColor = v_col; }`;
 
-export const MODE = { SOLID: 0, RING: 1, SEG: 2, BOX: 3, GLOW: 4, IMAGE: 5, DISC_TEX: 6, TEXT: 7 };
+export const MODE = { SOLID: 0, RING: 1, SEG: 2, BOX: 3, GLOW: 4, IMAGE: 5, DISC_TEX: 6, TEXT: 7, MATERIAL: 16 };
 const STRIDE = 14;            // 每顶点 14 个 32 位槽：pos2 loc2 p4 q4 col(4×u8) mode
 const MAX_VERTS = 65536;      // 16 位索引的上限，攒满就先画一批
 
@@ -151,6 +162,30 @@ export function createDevice(canvas) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('着色器链接失败：' + gl.getProgramInfoLog(p));
     return p;
   }
+  // 平面画风的程序不包含材质分支。只在第一次绘制模型时创建高画质程序。
+  let simple, detail;
+  function makeProgram(rich) {
+    const source = (rich ? '#define MODEL_LIGHT\n' : '') + FS(rich);
+    const id = program(VS, source, ['a_pos', 'a_loc', 'a_p', 'a_q', 'a_col', 'a_mode']);
+    gl.useProgram(id);
+    gl.uniform1i(gl.getUniformLocation(id, 'u_tex'), 0);
+    gl.uniform1i(gl.getUniformLocation(id, 'u_atlas'), 1);
+    return {id, res:gl.getUniformLocation(id, 'u_res')};
+  }
+  dev.materials = on => {
+    if(dev.lost) return false;
+    if(on && detail === undefined){
+      try { detail = makeProgram(true); }
+      catch(error) { detail = null; console.warn('保留基础模型渲染', error); }
+    }
+    const selected = on && detail || simple;
+    if(prog !== selected.id){
+      prog = selected.id;
+      uRes = selected.res;
+      gl.useProgram(prog);
+    }
+    return selected === detail;
+  };
   function init() {
     // 每次上下文恢复都重新询问扩展；没有 VAO 的老设备仍走通用路径。
     const ext = kind === 'webgl2' ? null : gl.getExtension('OES_vertex_array_object');
@@ -169,11 +204,10 @@ export function createDevice(canvas) {
       gl.enableVertexAttribArray(1);
       bindVao(null);
     }
-    prog = program(VS, FS, ['a_pos', 'a_loc', 'a_p', 'a_q', 'a_col', 'a_mode']);
-    gl.useProgram(prog);
-    uRes = gl.getUniformLocation(prog, 'u_res');
-    gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
-    gl.uniform1i(gl.getUniformLocation(prog, 'u_atlas'), 1);
+    simple = makeProgram(false);
+    detail = undefined;
+    prog = simple.id;
+    uRes = simple.res;
     vbo = gl.createBuffer();
     ibo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);

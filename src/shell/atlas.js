@@ -1,3 +1,4 @@
+import { salvos, salvo } from './salvo.js';
 // 星港使用正式渲染、单位定义和声音引擎。独立的展台时间与事件不会进入对战。
 import { HULLS, UNIT_DEFS, FACTIONS, ENDGAMES, NODE_TYPES, BALANCE, TIERS, SUPERWEAPONS } from '../data/index.js';
 import { LANG, tr } from '../i18n/lang.js';
@@ -14,16 +15,18 @@ const zh=LANG==='zh';
 const groups=[...Object.values(FACTIONS),ENDGAMES.invasion.invader];
 const ids=[...Object.keys(FACTIONS),'void'];
 const shows={
+  ...salvos,
+  trails:['五色航迹','Light trails'],
   jump:['增援跃迁','Fleet arrival'], shield:['护盾过载','Shield overload'],
   wreck:['旗舰解体','Flagship breakup'], hole:['黑洞','Black hole'],
   shower:['流星雨','Meteor shower'], comet:['冰晶彗星','Ice comet'], rocks:['小行星带','Asteroid belt'],
   core:['星核升起','Stellar core'],
   arrival:['深渊入场','Abyss arrival'],field:['力场破裂','Field fracture'],
-  fallout:['基地崩解','Homeworld collapse'],impact:['陨石撞击','Meteor impact'],
-  recovery:['母星复苏','Homeworld restored'],link:['接管中继站','Relay capture'],
+  fallout:['基地崩解','Base collapse'],impact:['陨石撞击','Meteor impact'],
+  recovery:['基地重建','Base restored'],link:['接管中继站','Relay capture'],
   ...Object.fromEntries(Object.values(SUPERWEAPONS).map(d=>[d.kind,[d.name.zh,d.name.en]]))
 };
-const label=key=>shows[key]?.[zh?0:1] || tr((UNIT_DEFS[key] || NODE_TYPES[key]).name);
+const label=key=>key==='helios_home'?(zh?'赫利俄斯基地':'Helios Base'):shows[key]?.[zh?0:1] || tr((UNIT_DEFS[key] || NODE_TYPES[key]).name);
 const at=(x=0,y=0)=>({x,y,px:x,py:y});
 
 export function exhibit(f,key,level){
@@ -31,7 +34,7 @@ export function exhibit(f,key,level){
     factions:groups.map((def,idx)=>({idx,def,color:def.color,tech:{level}}))};
   const add=(id,i=f,x=0,y=0,a=0)=>createUnit(w,id,i,x,y,a);
   const cues=[];
-  let span=420,hero=null,motion=()=>{},duration=0;
+  let still=0,span=420,hero=null,motion=()=>{},duration=0;
   if(UNIT_DEFS[key]){
     hero=add(key);
     span=hero.radius*(hero.isStructure?2.7:4.15);
@@ -40,6 +43,26 @@ export function exhibit(f,key,level){
   }else if(NODE_TYPES[key]){
     w.nodes.push({...at(),id:1,type:NODE_TYPES[key],typeId:key,owner:f,value:1,progress:0});
     span=119;
+  }else if(salvos[key]){
+    const scene=salvo(w,key,add,cues);
+    ({span,duration,motion}=scene);
+    still=scene.still;
+  }else if(key==='trails'){
+    // 展厅独立的循环轨迹，复用实战的材质、插值和粒子。
+    span=1020; duration=2;
+    for(let i=0;i<5;i++){
+      const y=(i-2)*66;
+      const p={id:i+1,f:i,alive:true,...at(-320,y),vx:330,vy:0,missile:i===3,
+        w:{size:4.7,super:i===0,well:i===4}};
+      w.projectiles.push(p);
+    }
+    motion=t=>{
+      for(const p of w.projectiles){
+        const q=Math.min(1,t*.5), y=(p.f-2)*66, bend=p.f===3?17:0;
+        Object.assign(p,at(640*q-320,y+bend*Math.sin(q*7)));
+        p.vy=bend*3.5*Math.cos(q*7);
+      }
+    };
   }else if(key==='jump'){
     const units=['helios_flagship','helios_cruiser','helios_cruiser','helios_frigate','helios_frigate','helios_interceptor','helios_interceptor']
       .map((id,i)=>add(id,0,[202,32,32,-80,-80,-149,-149][i],[0,-98,98,-186,186,-49,49][i],0));
@@ -138,7 +161,7 @@ export function exhibit(f,key,level){
     span=4930;duration=start+hitIn+(ev.dur||0)+2.73;
   }
   cues.sort((a,b)=>a[0]-b[0]);
-  return {w,span,hero,duration,advance(dt,send){
+  return {w,span,hero,duration,still,advance(dt,send){
     w.time+=dt;motion(w.time);
     for(const b of w.beams)b.ttl-=dt;
     w.beams=w.beams.filter(b=>b.ttl>0);
@@ -150,9 +173,10 @@ export function exhibit(f,key,level){
   }};
 }
 
-export function openAtlas(){
+export function openAtlas(preview=false){
   const cam=createCamera(),canvas=document.getElementById('stage');
   const view=createRenderer(canvas,{backend:new URLSearchParams(location.search).get('render')==='canvas'?'canvas':'webgl'});
+  if(preview)view.setMesh(true,false);
   const effects=createEffects({fancy:()=>view.meshOn}),audio=createAudio(cam);
   const root=document.createElement('main');
   root.id='atlas';
@@ -211,6 +235,10 @@ export function openAtlas(){
     el('.level').hidden=!ex.hero?.isHome;
     el('.again').hidden=!shows[key];
     setText();fit();
+    if(pause && ex.still){
+      for(let left=ex.still;left>0;left-=1/30)simulate(Math.min(left,1/30));
+    }
+    if(pause && key==='trails')simulate(.9);
     if(pause && key==='jump'){simulate(.05);simulate(1.13)}
     if(pause && key==='shield'){simulate(.41);simulate(.12)}
     if(pause && key==='recovery')simulate(1.5);
@@ -222,6 +250,11 @@ export function openAtlas(){
     const list=fac?Object.keys(HULLS).filter(k=>k.startsWith(id+'_')).reverse():Object.keys(shows);
     if(id==='void')list.push('void_gate','void_forge','void_outpost');
     else if(fac)list.push(fac.home,fac.facility,...fac.platforms,id+'_battery',id+'_citadel','node_dock','node_yard',id+'_superweapon','relay','forge','repair');
+    if(fac){
+      const demos=Object.keys(salvos).filter(k=>list.some(h=>HULLS[h]?.mounts.some(m=>m.w===k)));
+      list.splice(1,0,...demos);
+    }
+    if(preview && fac?.home && list.includes(fac.home))list.unshift(...list.splice(list.indexOf(fac.home),1));
     select.replaceChildren(...list.map(k=>new Option(label(k),k)));
     root.style.setProperty('--tone',fac?.color||'#94d6ff');
     [...el('.fleet').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===f)));
@@ -236,9 +269,9 @@ export function openAtlas(){
   el('.again').onclick=()=>{pause=false;show()};
   el('.sound').onclick=()=>{audio.toggle();setText();paintSample();fit()};
   el('.music').onclick=()=>{audio.toggleMusic();setText()};
-  el('.back').onclick=()=>location.href=location.pathname+menuQuery();
+  el('.back').onclick=()=>location.href=preview?'./index.html':location.pathname+menuQuery();
   el('.mode').hidden=!view.canMesh;
-  el('.mode').onclick=()=>{view.setMesh(!view.meshOn,false);if(shows[key])show();else{redraw=true;setText()}};
+  el('.mode').onclick=()=>{view.setMesh(!view.meshOn,false);if(shows[key] && !salvos[key])show();else{redraw=true;setText()}};
   el('.freeze').onclick=()=>{pause=!pause;setText()};
   window.addEventListener('keydown',e=>{
     if(e.key==='Escape')el('.back').click();

@@ -429,6 +429,24 @@ export function createGLContext2D(canvas) {
 
   return {
     backend: dev.kind,
+    materials: dev.materials,
+    // 在当前坐标系绘制一块可旋转的材质。中心及半长轴均用世界单位。
+    material(id, x, y, rx, ry, angle, color, opacity, time=0, variant=0, arg=0) {
+      if (dev.lost || opacity <= 0 || !(rx>0 && ry>0)) return;
+      const c=Math.cos(angle), s=Math.sin(angle);
+      const X=tx(x,y), Y=ty(x,y);
+      const ax=(st.a*c+st.c*s)*rx, ay=(st.b*c+st.d*s)*rx;
+      const bx=(st.c*c-st.a*s)*ry, by=(st.d*c-st.b*s)*ry;
+      const w=Math.abs(ax)+Math.abs(bx), h=Math.abs(ay)+Math.abs(by);
+      if (off(X-w,Y-h,X+w,Y+h)) return;
+      blendNow();
+      const base=dev.reserve(4,6);
+      if(base<0)return;
+      dev.prim(MODE.MATERIAL,pack(parseColor(color),opacity),id,time,variant,scaleOf()*ry,arg);
+      dev.vert(X-ax-bx,Y-ay-by,-1,-1); dev.vert(X+ax-bx,Y+ay-by,1,-1);
+      dev.vert(X+ax+bx,Y+ay+by,1,1); dev.vert(X-ax+bx,Y-ay+by,-1,1);
+      dev.quad(base);
+    },
     canvas,
     get fillStyle() { return st.fillRaw; }, set fillStyle(v) { st.fillRaw = v; st.fill = styleOf(v); },
     get strokeStyle() { return st.strokeRaw; }, set strokeStyle(v) { st.strokeRaw = v; st.stroke = styleOf(v); },

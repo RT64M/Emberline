@@ -1,3 +1,5 @@
+import { gravityBase, gravityGlow, singularityBase, singularityGlow } from './gravity-light.js';
+import { MAT } from './gl/materials.js';
 // 外敌入侵的场上画面（sim/systems/invasion.js、gravity.js、fields.js）：黑洞、引力井、力场、节点侵蚀，以及电弧的折线闪电。
 // 两层：base 画在普通层（黑洞的黑芯、3D 模式下绕着转的碎石），glow 画在发光层（吸积环、视界光圈、漩涡、力场边缘、侵蚀进度）。
 // 几何与模型两种画面都画全：几何画面只用线条与光团；模型画面再加 3D 碎块、更密的旋入光点与力场上的符文。
@@ -28,10 +30,15 @@ function holeK(g, t) {
 }
 
 // 普通层：黑洞的黑芯与碎石
-export function drawRiftBase(ctx, world, px, time, meshOn, part) {
+export function drawRiftBase(ctx, world, px, time, meshOn, part, rich=false) {
   const W = world.wells;
   if (!W) return;
   for (const g of W) {
+    if (rich && g.kind==='well') {
+      const base = g.collapse ? singularityBase : gravityBase;
+      base(ctx,g,world.time,world.factions[g.f].color);
+      continue;
+    }
     if (g.collapse) { miniHoleBase(ctx, g, world.time); continue; }
     if (g.kind === 'well') { if (meshOn) wellBase(ctx, g, world.time, time, px, part); continue; }
     if (g.kind !== 'hole') continue;
@@ -57,14 +64,16 @@ export function drawRiftBase(ctx, world, px, time, meshOn, part) {
 }
 
 // 发光层：吸积环、视界光圈、旋入的光点；引力井的漩涡；力场的边缘；节点侵蚀进度
-export function drawRiftGlow(ctx, glow, world, px, time, meshOn, palette, view) {
+export function drawRiftGlow(ctx, glow, world, px, time, meshOn, palette, view, rich=false) {
   const I = world.invasion;
   if (!I) return;
   const col = palette[I.f].color, inView = (x, y, r) => x + r > view.x0 && x - r < view.x1 && y + r > view.y0 && y - r < view.y1;
   for (const g of world.wells || []) {
     if (!inView(g.x, g.y, g.r)) continue;
-    if (g.kind === 'hole') hole(ctx, glow, g, world.time, time, px, col, meshOn);
+    if (g.kind === 'hole') hole(ctx, glow, g, world.time, time, px, col, meshOn, rich);
+    else if (rich && g.collapse) singularityGlow(ctx,g,world.time,px,col);
     else if (g.collapse) miniHole(ctx, glow, g, world.time, time, px, col, meshOn);
+    else if(rich) gravityGlow(ctx,g,world.time,px,col);
     else well(ctx, glow, g, world.time, time, px, col, meshOn);
   }
   // 力场：平时只是一圈很淡的边（舰队里常有好几座，叠在一起不能乱）；挨打后一两秒内边亮起、转动的刻度浮现；快被打空时闪烁
@@ -119,7 +128,7 @@ export function drawRiftGlow(ctx, glow, world, px, time, meshOn, palette, view) 
   ctx.globalAlpha = 1;
 }
 
-function hole(ctx, glow, g, t, time, px, col, meshOn) {
+function hole(ctx, glow, g, t, time, px, col, meshOn, rich) {
   const k = holeK(g, t), h = g.horizon * (0.3 + 0.7 * k), spin = time * 0.9;
   // 视界光圈：一道亮边，外面一层邪能光晕
   const H = h * 2.2;
@@ -137,7 +146,8 @@ function hole(ctx, glow, g, t, time, px, col, meshOn) {
   ctx.beginPath(); ctx.arc(g.x, g.y, h * 1.04, 0, TAU); ctx.stroke();
   // 吸积环：几圈偏心的弧，越往里转得越快
   ctx.strokeStyle = col;
-  plasmaDisc(ctx,glow,g,h,time,px,col,k,meshOn);
+  if(rich)ctx.material(MAT.DISC,g.x,g.y,h*4.4,h*2.4,-.27,col,k,spin%TAU);
+  else plasmaDisc(ctx,glow,g,h,time,px,col,k,meshOn);
   const rings = meshOn ? 2 : 3;
   for (let i = 0; i < rings; i++) {
     const rr = h * (1.25 + i * 0.32), a = spin * (2.4 / (1 + i * 0.5)) + i * 1.7;

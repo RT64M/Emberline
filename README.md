@@ -137,7 +137,7 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 | `ai` | `?ai=expert` | 全场统一使用 basic（低）、default（中）、expert（高）或 ultra，缺省为中。旧混合链接取第一席。 |
 | `lang` | `?lang=en` | 界面语言（`zh` 或 `en`） |
 | `render` | `?render=canvas` | 改用 Canvas 2D 绘图（默认用 WebGL，设备不支持时会自动改用 Canvas 2D；画面个别异常时可试） |
-| `quality` | `?quality=lite` | 默认按负载自动调节画质。[低配模式](https://rt64m.github.io/Emberline/?quality=lite)锁定最低渲染档，`full` 锁定完整画质。G 键仍可切换画风。 |
+| `quality` | `?quality=lite` | 默认模型模式优先画质，几何模式按负载自动调节。[低配模式](https://rt64m.github.io/Emberline/?quality=lite)锁定最低渲染档，`full` 锁定完整画质。G 键仍可切换画风。 |
 
 示例：`https://rt64m.github.io/Emberline/?n=4&seed=7`
 
@@ -147,7 +147,7 @@ https://github.com/user-attachments/assets/f99086c4-d3f6-4e22-93a9-a8445ace5310
 
 网页版 `index.html` 先显示菜单，再异步请求 `assets/audio/bgm_orbit.mp3`。首次交互后才会播放。关闭音乐时不会预载，下载失败也能直接开战。部署时保持 HTML 与 `assets/` 的相对位置。
 
-桌面浏览器默认使用模型模式。按 G 切换画面，拉近镜头查看舰体。没有可用的硬件加速 WebGL 或指定 `?render=canvas` 时，游戏使用几何图形。
+桌面浏览器默认使用模型模式。导弹、旗舰主炮、护盾和引力场都有独立特效。深渊之主的奇点在坍缩前会展开吸积盘与双向喷流。按 G 切换画面，拉近镜头查看舰体。没有可用的硬件加速 WebGL 或指定 `?render=canvas` 时，游戏使用几何图形。
 
 ```bash
 npm install
@@ -309,7 +309,7 @@ Add these parameters to skip the title menu and jump straight into a match, hand
 | `ai` | `?ai=expert` | One level for everyone. Use basic, default (Mid), expert or ultra. Legacy lists use the first value. |
 | `lang` | `?lang=en` | UI language (`zh` or `en`) |
 | `render` | `?render=canvas` | Draw with Canvas 2D (WebGL is the default and falls back to Canvas 2D automatically when unsupported; try this if something looks off) |
-| `quality` | `?quality=lite` | Quality adapts to load by default. [Lite mode](https://rt64m.github.io/Emberline/?quality=lite) locks the lowest detail level. Use `full` for full quality. G still switches visual styles. |
+| `quality` | `?quality=lite` | Models prioritize visual detail. Shapes adapt to load by default. [Lite mode](https://rt64m.github.io/Emberline/?quality=lite) locks the lowest detail level. Use `full` for full quality. G still switches visual styles. |
 
 Example: `https://rt64m.github.io/Emberline/?n=4&seed=7`
 
@@ -319,7 +319,7 @@ Builds and command-line simulations check the base values. Run `npm run balance:
 
 The web build shows the menu before requesting `assets/audio/bgm_orbit.mp3` in the background. Playback waits for user input. Disabling music skips the download, and a failed download never blocks a match. Deploy `index.html` alongside the `assets/` directory.
 
-Desktop browsers default to models. Press G to switch styles and zoom in to see the hulls. The game uses shapes when hardware-accelerated WebGL is unavailable or the URL specifies `?render=canvas`.
+Desktop browsers default to models. Missiles, flagship weapons, shields and gravity fields have distinct effects. The Archfiend’s singularity forms a glowing disk with twin jets before it collapses. Press G to switch styles and zoom in to see the hulls. The game uses shapes when hardware-accelerated WebGL is unavailable or the URL specifies `?render=canvas`.
 
 ```bash
 npm install
